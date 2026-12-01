@@ -418,11 +418,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun onStationClicked(station: RadioStation) {
         val freshStation = _uiState.value.stations.find { it.id == station.id } ?: station
         updateSelectedStationLocal(freshStation.id)
-        val isResumingMutedSameStation = _uiState.value.isMutedRecording &&
-            freshStation.url == _uiState.value.activeStreamUrl
+        val current = _uiState.value
+        val isResumingMutedSameStation = current.isMutedRecording &&
+            freshStation.url == current.activeStreamUrl
+        val isDifferentStation = freshStation.url != current.activeStreamUrl ||
+            freshStation.name != current.activeStationName
         _uiState.update { it.copy(
             activeStationName = freshStation.name,
             activeStreamUrl = freshStation.url,
+            parsedTitle = if (!isResumingMutedSameStation && isDifferentStation) "" else it.parsedTitle,
+            parsedArtist = if (!isResumingMutedSameStation && isDifferentStation) "" else it.parsedArtist,
+            parsedExtra = if (!isResumingMutedSameStation && isDifferentStation) "" else it.parsedExtra,
             isPlaying = true,
             isMutedRecording = false,
             playerStatus = getString(if (isResumingMutedSameStation) R.string.status_playing else R.string.status_buffering)
@@ -433,6 +439,29 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         } else {
             startRadioService(freshStation)
         }
+    }
+
+    fun skipToPreviousStation() {
+        skipStation(-1)
+    }
+
+    fun skipToNextStation() {
+        skipStation(1)
+    }
+
+    private fun skipStation(offset: Int) {
+        val current = _uiState.value
+        val nextStation = app.radiorecalarm.StationNavigationPolicy.resolveAdjacentStation(
+            allStations = current.stations,
+            hideCuratedStations = current.hideRemoteStations,
+            selectedCategory = current.selectedCategory,
+            selectedSubCategories = current.selectedSubCategories,
+            currentStationId = current.selectedStationId,
+            currentStationName = current.activeStationName,
+            currentStreamUrl = current.activeStreamUrl,
+            offset = offset
+        ) ?: return
+        onStationClicked(nextStation)
     }
 
     fun onPlayPauseClicked() {

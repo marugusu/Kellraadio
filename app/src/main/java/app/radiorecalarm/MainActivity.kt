@@ -114,14 +114,6 @@ fun RaadioEkraan(
         }
     }
 
-    // Teaser on nähtav, kui songInfo objektis on reaalset sisu (pilt, album, sõnad või Spotify vaste)
-    val showTeaser = songInfo != null && (
-        songInfo?.coverArtUrl != null ||
-            songInfo?.album != null ||
-            songInfo?.lyrics != null ||
-            songInfo?.spotifyTrackId != null
-        )
-
     val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
 
     // Päri lauluinfot (kaanepilt, laulusõnad) VAID siis, kui äpp on ekraanil nähtav (RESUMED)
@@ -156,8 +148,26 @@ fun RaadioEkraan(
     val displayStations = remember(state.stations, state.hideRemoteStations) {
         StationListFilter.visibleStations(state.stations, state.hideRemoteStations)
     }
+    val selectedStation = remember(displayStations, state.selectedStationId) {
+        displayStations.find { it.id == state.selectedStationId }
+    }
+    val hasSelectedOrActiveStation = hasSelectedOrActiveStation(
+        selectedStation = selectedStation,
+        activeStationName = state.activeStationName
+    )
+    val resolvedStationName = state.activeStationName.ifBlank { selectedStation?.name.orEmpty() }
+    val resolvedStreamUrl = state.activeStreamUrl.ifBlank {
+        displayStations.find { it.name == resolvedStationName }?.url
+            ?: selectedStation?.url.orEmpty()
+    }
+    val effectivePlayerStatus = resolveEffectivePlaybackStatus(
+        playerStatus = state.playerStatus,
+        isPlaying = state.isPlaying,
+        playingLabel = stringResource(R.string.status_playing),
+        stoppedLabel = stringResource(R.string.status_stopped)
+    )
     val activeStationIconUrl = remember(displayStations, state.selectedStationId, state.activeStationName, state.activeStreamUrl) {
-        displayStations.find { it.id == state.selectedStationId }?.iconUrl
+        selectedStation?.iconUrl
             ?: displayStations.find {
                 (state.activeStreamUrl.isNotEmpty() && it.url == state.activeStreamUrl) ||
                     (state.activeStationName.isNotEmpty() && it.name == state.activeStationName)
@@ -215,7 +225,11 @@ fun RaadioEkraan(
     val navAddTitle = stringResource(R.string.nav_add_channel)
     val navSettingsTitle = stringResource(R.string.nav_settings)
 
-    if (isLandscape) {
+    val isLocalStream = PlaybackStatusSync.isLocalStreamUri(state.activeStreamUrl)
+    val showFullscreenRadioPlayer = state.showSongInfoSheet && hasSelectedOrActiveStation && !isLocalStream
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        if (isLandscape) {
         val isLargeScreenHeight = config.screenHeightDp >= AppConfig.UI.Layout.HEIGHT_THRESHOLD_LARGE_LANDSCAPE_DP
 
         Row(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
@@ -251,7 +265,7 @@ fun RaadioEkraan(
             Column(modifier = Modifier.weight(playerWeight).fillMaxHeight().padding(start = 12.dp, top = 12.dp, bottom = 16.dp, end = 12.dp)) {
                 Box(modifier = Modifier.fillMaxWidth()) {
                     PlayerControls(
-                        selectedStation = displayStations.find { it.id == state.selectedStationId },
+                        selectedStation = selectedStation,
                         activeStationName = state.activeStationName,
                         isPlaying = state.isPlaying,
                         parsedTitle = state.parsedTitle,
@@ -262,7 +276,7 @@ fun RaadioEkraan(
                         alarmInfo = alarmInfoForUI,
                         alarmDays = alarmDaysForUI,
                         sleepTimerMillis = state.sleepTimerRemaining,
-                        isFavorite = displayStations.find { it.id == state.selectedStationId }?.isFavorite ?: false,
+                        isFavorite = selectedStation?.isFavorite ?: false,
                         songInfo = songInfo,
                         isRecording = state.isRecording,
                         isMutedRecording = state.isMutedRecording,
@@ -278,15 +292,14 @@ fun RaadioEkraan(
                         },
                         onAlarmLongClick = { nextAlarmInfo?.second?.let { mainViewModel.openAlarmDialog(it) } },
                         onToggleFavorite = {
-                            val currentStation = displayStations.find { it.id == state.selectedStationId }
-                            if (currentStation != null) { mainViewModel.onToggleFavorite(currentStation) }
+                            if (selectedStation != null) { mainViewModel.onToggleFavorite(selectedStation) }
                         },
                         onRecordClick = mainViewModel::onRecordClicked,
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
 
-                if (showTeaser) {
+                if (hasSelectedOrActiveStation) {
                     if (isLargeScreenHeight) {
                         Box(
                             modifier = Modifier
@@ -305,14 +318,15 @@ fun RaadioEkraan(
                                 )
                         ) {
                             val currentTrackId = songInfo?.spotifyTrackId
+                            val landscapeTitle = state.parsedTitle.ifBlank { resolvedStationName }
                             SongInfoContentLandscape(
                                 artist = state.parsedArtist,
-                                title = state.parsedTitle,
-                                stationName = state.activeStationName,
+                                title = landscapeTitle,
+                                stationName = resolvedStationName,
                                 stationIconUrl = activeStationIconUrl,
                                 bitrate = state.bitrate,
-                                streamUrl = displayStations.find { it.name == state.activeStationName }?.url ?: "",
-                                info = songInfo!!,
+                                streamUrl = resolvedStreamUrl,
+                                info = songInfo ?: SongAdditionalInfo(),
                                 isLoadingLyrics = isFetchingInfo && songInfo?.lyrics.isNullOrBlank(),
                                 showSpotifySaveButton = spotifyState.isConnected && !currentTrackId.isNullOrBlank(),
                                 isSpotifyTrackSaved = currentTrackId != null && spotifyState.savedTrackIds.contains(currentTrackId),
@@ -327,7 +341,20 @@ fun RaadioEkraan(
                         }
                     } else {
                         AnimatedVisibility(visible = !state.showSongInfoSheet, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
-                            SongInfoTeaser(info = songInfo, isLoading = isFetchingInfo, artist = state.parsedArtist, title = state.parsedTitle, stationName = state.activeStationName, stationIconUrl = activeStationIconUrl, onClick = mainViewModel::openSongInfo, shape = RoundedCornerShape(8.dp), modifier = Modifier.fillMaxWidth().padding(top = 12.dp), backgroundBrush = Brush.verticalGradient(colors = listOf(MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.colorScheme.background)))
+                            SongInfoTeaser(
+                                info = songInfo,
+                                isLoading = isFetchingInfo,
+                                artist = state.parsedArtist,
+                                title = state.parsedTitle,
+                                stationName = resolvedStationName,
+                                playbackStatus = effectivePlayerStatus,
+                                stationIconUrl = activeStationIconUrl,
+                                enabled = hasSelectedOrActiveStation,
+                                onClick = mainViewModel::openSongInfo,
+                                shape = RoundedCornerShape(8.dp),
+                                modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                                backgroundBrush = Brush.verticalGradient(colors = listOf(MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.colorScheme.background))
+                            )
                         }
                     }
                 }
@@ -351,10 +378,21 @@ fun RaadioEkraan(
             modifier = Modifier.fillMaxSize().statusBarsPadding(),
             bottomBar = {
                 Column(modifier = Modifier.background(MaterialTheme.colorScheme.background)) {
-                    AnimatedVisibility(visible = state.currentTab == 0 && showTeaser && !state.showSongInfoSheet, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
-                        SongInfoTeaser(info = songInfo, isLoading = isFetchingInfo, artist = state.parsedArtist, title = state.parsedTitle, stationName = state.activeStationName, stationIconUrl = activeStationIconUrl, onClick = mainViewModel::openSongInfo)
+                    val showPortraitInfoBar = state.currentTab == 0 && hasSelectedOrActiveStation && !state.showSongInfoSheet
+                    AnimatedVisibility(visible = showPortraitInfoBar, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+                        SongInfoTeaser(
+                            info = songInfo,
+                            isLoading = isFetchingInfo,
+                            artist = state.parsedArtist,
+                            title = state.parsedTitle,
+                            stationName = resolvedStationName,
+                            playbackStatus = effectivePlayerStatus,
+                            stationIconUrl = activeStationIconUrl,
+                            enabled = hasSelectedOrActiveStation,
+                            onClick = mainViewModel::openSongInfo
+                        )
                     }
-                    if (state.currentTab == 0 && showTeaser && !state.showSongInfoSheet) {
+                    if (showPortraitInfoBar) {
                         Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(brush = Brush.horizontalGradient(colors = listOf(Color.Transparent, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f), Color.Transparent))))
                     } else {
                         HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant)
@@ -389,7 +427,7 @@ fun RaadioEkraan(
             Box(modifier = Modifier.fillMaxSize().padding(bottom = innerPadding.calculateBottomPadding())) {
                 Column(modifier = Modifier.fillMaxSize()) {
                     PlayerControls(
-                        selectedStation = displayStations.find { it.id == state.selectedStationId },
+                        selectedStation = selectedStation,
                         activeStationName = state.activeStationName,
                         isPlaying = state.isPlaying,
                         parsedTitle = state.parsedTitle,
@@ -400,7 +438,7 @@ fun RaadioEkraan(
                         alarmInfo = alarmInfoForUI,
                         alarmDays = alarmDaysForUI,
                         sleepTimerMillis = state.sleepTimerRemaining,
-                        isFavorite = displayStations.find { it.id == state.selectedStationId }?.isFavorite ?: false,
+                        isFavorite = selectedStation?.isFavorite ?: false,
                         songInfo = songInfo,
                         isRecording = state.isRecording,
                         isMutedRecording = state.isMutedRecording,
@@ -416,8 +454,7 @@ fun RaadioEkraan(
                         },
                         onAlarmLongClick = { nextAlarmInfo?.second?.let { mainViewModel.openAlarmDialog(it) } },
                         onToggleFavorite = {
-                            val currentStation = displayStations.find { it.id == state.selectedStationId }
-                            if (currentStation != null) { mainViewModel.onToggleFavorite(currentStation) }
+                            if (selectedStation != null) { mainViewModel.onToggleFavorite(selectedStation) }
                         },
                         onRecordClick = mainViewModel::onRecordClicked,
                         modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 0.dp)
@@ -435,6 +472,67 @@ fun RaadioEkraan(
                 }
             }
         }
+    }
+
+        val currentTrackId = songInfo?.spotifyTrackId
+        val fullscreenTitle = state.parsedTitle.ifBlank { resolvedStationName }
+        val fullscreenMediaState = FullscreenPlayerMediaState(
+            stationName = resolvedStationName,
+            stationIconUrl = activeStationIconUrl,
+            title = fullscreenTitle,
+            artist = state.parsedArtist,
+            bitrate = state.bitrate,
+            streamUrl = resolvedStreamUrl,
+            info = songInfo ?: SongAdditionalInfo(),
+            isFetchingInfo = isFetchingInfo,
+            isLoadingLyrics = isFetchingInfo && songInfo?.lyrics.isNullOrBlank(),
+            showSpotifySaveButton = spotifyState.isConnected && !currentTrackId.isNullOrBlank(),
+            isSpotifyTrackSaved = currentTrackId != null && spotifyState.savedTrackIds.contains(currentTrackId),
+            isSpotifySaveInProgress = currentTrackId != null && spotifyState.savingTrackIds.contains(currentTrackId)
+        )
+        val fullscreenPlaybackState = remember(
+            state,
+            selectedStation,
+            effectivePlayerStatus,
+            alarmInfoForUI,
+            alarmDaysForUI
+        ) {
+            buildRadioFullscreenPlaybackState(
+                state = state,
+                selectedStation = selectedStation,
+                effectivePlayerStatus = effectivePlayerStatus,
+                alarmInfo = alarmInfoForUI,
+                alarmDays = alarmDaysForUI
+            )
+        }
+        val fullscreenPlaybackController = remember(mainViewModel, selectedStation, nextAlarmInfo) {
+            object : FullscreenPlaybackController {
+                override fun onPlayPause() = mainViewModel.onPlayPauseClicked()
+                override fun onPrevious() = mainViewModel.skipToPreviousStation()
+                override fun onNext() = mainViewModel.skipToNextStation()
+                override fun onToggleFavorite() {
+                    if (selectedStation != null) {
+                        mainViewModel.onToggleFavorite(selectedStation)
+                    }
+                }
+                override fun onToggleRecording() = mainViewModel.onRecordClicked()
+                override fun onOpenSleepTimer() = mainViewModel.openSleepTimerDialog()
+                override fun onOpenAlarm() = mainViewModel.openAlarmDialog(nextAlarmInfo?.second)
+            }
+        }
+
+        FullscreenPlayerOverlay(
+            visible = showFullscreenRadioPlayer,
+            mediaState = fullscreenMediaState,
+            playbackState = fullscreenPlaybackState,
+            playbackController = fullscreenPlaybackController,
+            onSaveToSpotify = {
+                coroutineScope.launch {
+                    saveTrackToSpotifyWithFeedback(context, currentTrackId)
+                }
+            },
+            onDismiss = mainViewModel::closeSongInfo
+        )
     }
 
     if (state.showSleepDialog) { SleepTimerSheet(initialMillis = state.sleepTimerRemaining, onDismiss = mainViewModel::closeSleepTimerDialog) }
@@ -520,16 +618,17 @@ fun RaadioEkraan(
             onSave = { newName, newUrl, newCountry, newCategory, newIconUrl -> mainViewModel.updateUserStation(newName, newUrl, newCountry, newCategory, newIconUrl) }
         )
     }
-    if (state.showSongInfoSheet && songInfo != null) {
+    if (state.showSongInfoSheet && hasSelectedOrActiveStation && isLocalStream) {
         val currentTrackId = songInfo?.spotifyTrackId
+        val sheetTitle = state.parsedTitle.ifBlank { resolvedStationName }
         SongInfoModalSheet(
             artist = state.parsedArtist,
-            title = state.parsedTitle,
-            stationName = state.activeStationName,
+            title = sheetTitle,
+            stationName = resolvedStationName,
             stationIconUrl = activeStationIconUrl,
             bitrate = state.bitrate,
-            streamUrl = displayStations.find { it.name == state.activeStationName }?.url ?: "",
-            info = songInfo!!,
+            streamUrl = resolvedStreamUrl,
+            info = songInfo ?: SongAdditionalInfo(),
             isLoadingLyrics = isFetchingInfo && songInfo?.lyrics.isNullOrBlank(),
             showSpotifySaveButton = spotifyState.isConnected && !currentTrackId.isNullOrBlank(),
             isSpotifyTrackSaved = currentTrackId != null && spotifyState.savedTrackIds.contains(currentTrackId),

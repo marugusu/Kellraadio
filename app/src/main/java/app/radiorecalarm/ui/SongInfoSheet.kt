@@ -3,6 +3,10 @@ package app.radiorecalarm.ui
 import android.content.Context
 import android.content.res.Configuration
 import android.os.Build
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -34,6 +38,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
@@ -234,51 +241,77 @@ fun SongInfoSheet(
 }
 
 @Composable
-private fun SongInfoAmbientBackdrop(
+internal fun SongInfoAmbientBackdrop(
     coverArtUrl: String?,
     isImageLoaded: Boolean,
     isBlurSupported: Boolean,
     stationColor: Color,
     surfaceColor: Color,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    subdued: Boolean = false
 ) {
+    val animatedStationColor by animateColorAsState(
+        targetValue = stationColor,
+        animationSpec = tween(durationMillis = 450),
+        label = "ambient_station_color"
+    )
+    val intensity by animateFloatAsState(
+        targetValue = when {
+            subdued -> 0.42f
+            isImageLoaded -> 1f
+            else -> 0.78f
+        },
+        animationSpec = tween(durationMillis = 360),
+        label = "ambient_intensity"
+    )
+    val activeBlurUrl = coverArtUrl?.takeIf { isBlurSupported && isImageLoaded && it.isNotBlank() }
+
     Box(modifier = modifier) {
-        if (isImageLoaded && isBlurSupported && !coverArtUrl.isNullOrBlank()) {
-            AsyncImage(
-                model = ImageRequest.Builder(LocalContext.current)
-                    .data(coverArtUrl)
-                    .crossfade(true)
-                    .build(),
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .blur(radius = 48.dp)
-                    .alpha(0.45f)
-            )
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.verticalGradient(
-                            0.0f to Color.Black.copy(alpha = 0.28f),
-                            0.42f to surfaceColor.copy(alpha = 0.82f),
-                            0.78f to surfaceColor
-                        )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        0.0f to animatedStationColor.copy(alpha = 0.28f * intensity),
+                        0.52f to surfaceColor.copy(alpha = 0.94f),
+                        1.0f to surfaceColor
                     )
-            )
-        } else {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.verticalGradient(
-                            0.0f to stationColor.copy(alpha = 0.28f),
-                            0.52f to surfaceColor.copy(alpha = 0.94f),
-                            1.0f to surfaceColor
-                        )
+                )
+        )
+
+        Crossfade(
+            targetState = activeBlurUrl,
+            animationSpec = tween(durationMillis = 450),
+            label = "ambient_blur_crossfade",
+            modifier = Modifier.fillMaxSize()
+        ) { url ->
+            if (!url.isNullOrBlank()) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    AsyncImage(
+                        model = ImageRequest.Builder(LocalContext.current)
+                            .data(url)
+                            .crossfade(true)
+                            .build(),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .blur(radius = 48.dp)
+                            .alpha(0.45f * intensity)
                     )
-            )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.verticalGradient(
+                                    0.0f to Color.Black.copy(alpha = if (subdued) 0.40f else 0.28f),
+                                    0.42f to surfaceColor.copy(alpha = 0.82f),
+                                    0.78f to surfaceColor
+                                )
+                            )
+                    )
+                }
+            }
         }
     }
 }
@@ -607,8 +640,14 @@ private fun SongInfoLandscapeModalContent(
     }
 }
 
+private data class HeroArtworkVisualKey(
+    val stationName: String,
+    val stationIconUrl: String,
+    val coverArtUrl: String
+)
+
 @Composable
-private fun HeroArtworkCard(
+internal fun HeroArtworkCard(
     coverArtUrl: String?,
     stationName: String,
     stationIconUrl: String,
@@ -616,49 +655,110 @@ private fun HeroArtworkCard(
     cornerRadius: Dp,
     isImageLoaded: Boolean,
     onState: (AsyncImagePainter.State) -> Unit,
-    onClick: (() -> Unit)?
+    onClick: (() -> Unit)?,
+    isSubdued: Boolean = false
 ) {
     val stationColor = StationArtworkUtils.getStationColor(stationName)
+    val animatedStationColor by animateColorAsState(
+        targetValue = stationColor,
+        animationSpec = tween(durationMillis = 450),
+        label = "hero_station_color"
+    )
+    val cardScale by animateFloatAsState(
+        targetValue = if (isSubdued) 0.96f else 1f,
+        animationSpec = tween(durationMillis = 320),
+        label = "hero_card_scale"
+    )
+    val cardAlpha by animateFloatAsState(
+        targetValue = if (isSubdued) 0.74f else 1f,
+        animationSpec = tween(durationMillis = 320),
+        label = "hero_card_alpha"
+    )
+    val saturation by animateFloatAsState(
+        targetValue = if (isSubdued) 0.45f else 1f,
+        animationSpec = tween(durationMillis = 320),
+        label = "hero_card_saturation"
+    )
+    val scrimAlpha by animateFloatAsState(
+        targetValue = if (isSubdued) 0.22f else 0f,
+        animationSpec = tween(durationMillis = 320),
+        label = "hero_card_scrim"
+    )
+    val colorFilter = remember(saturation) {
+        ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(saturation) })
+    }
     val shape = RoundedCornerShape(cornerRadius)
     val clickModifier = if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier
+    val currentCoverKey = coverArtUrl.orEmpty()
 
     Box(
         modifier = Modifier
             .size(size)
-            .shadow(elevation = 18.dp, shape = shape)
+            .graphicsLayer {
+                scaleX = cardScale
+                scaleY = cardScale
+                alpha = cardAlpha
+            }
+            .shadow(elevation = if (isSubdued) 10.dp else 18.dp, shape = shape)
             .clip(shape)
-            .background(if (isImageLoaded) MaterialTheme.colorScheme.surfaceVariant else stationColor)
-            .border(1.dp, Color.White.copy(alpha = 0.16f), shape)
+            .background(if (isImageLoaded) MaterialTheme.colorScheme.surfaceVariant else animatedStationColor)
+            .border(1.dp, Color.White.copy(alpha = if (isSubdued) 0.10f else 0.16f), shape)
             .then(clickModifier),
         contentAlignment = Alignment.Center
     ) {
-        StationLogoBadge(
-            stationName = stationName,
-            iconUrl = stationIconUrl,
-            innerPadding = 18.dp,
-            cornerRadius = cornerRadius,
-            borderWidth = 0.dp,
-            borderColor = Color.Transparent,
-            fallbackBackground = stationColor,
-            fallbackTextColor = Color.White.copy(alpha = 0.35f),
-            fallbackFontSize = 38.sp,
+        Crossfade(
+            targetState = HeroArtworkVisualKey(
+                stationName = stationName,
+                stationIconUrl = stationIconUrl,
+                coverArtUrl = currentCoverKey
+            ),
+            animationSpec = tween(durationMillis = 380),
+            label = "hero_artwork_crossfade",
             modifier = Modifier.fillMaxSize()
-        )
+        ) { visual ->
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                StationLogoBadge(
+                    stationName = visual.stationName,
+                    iconUrl = visual.stationIconUrl,
+                    innerPadding = 18.dp,
+                    cornerRadius = cornerRadius,
+                    borderWidth = 0.dp,
+                    borderColor = Color.Transparent,
+                    fallbackBackground = animatedStationColor,
+                    fallbackTextColor = Color.White.copy(alpha = 0.35f),
+                    fallbackFontSize = 38.sp,
+                    modifier = Modifier.fillMaxSize()
+                )
 
-        if (!coverArtUrl.isNullOrBlank()) {
-            AsyncImage(
-                model = ImageRequest.Builder(LocalContext.current)
-                    .data(coverArtUrl)
-                    .crossfade(true)
-                    .build(),
-                contentDescription = stringResource(R.string.cd_album_art),
-                modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.Crop,
-                onState = onState
+                if (visual.coverArtUrl.isNotEmpty()) {
+                    AsyncImage(
+                        model = ImageRequest.Builder(LocalContext.current)
+                            .data(visual.coverArtUrl)
+                            .crossfade(true)
+                            .build(),
+                        contentDescription = stringResource(R.string.cd_album_art),
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Crop,
+                        colorFilter = colorFilter,
+                        onState = { state ->
+                            if (visual.coverArtUrl == currentCoverKey) {
+                                onState(state)
+                            }
+                        }
+                    )
+                }
+            }
+        }
+
+        if (scrimAlpha > 0.005f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = scrimAlpha))
             )
         }
 
-        if (isImageLoaded && onClick != null) {
+        if (onClick != null && (isImageLoaded || coverArtUrl.isNullOrBlank())) {
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
@@ -681,11 +781,13 @@ private fun HeroArtworkCard(
 }
 
 @Composable
-private fun TrackIdentityBlock(
+internal fun TrackIdentityBlock(
     title: String,
     artist: String,
     album: String?,
-    centered: Boolean
+    centered: Boolean,
+    isTrackStyle: Boolean = true,
+    compact: Boolean = false
 ) {
     val alignment = if (centered) TextAlign.Center else TextAlign.Start
     Column(
@@ -694,7 +796,7 @@ private fun TrackIdentityBlock(
     ) {
         Text(
             text = title,
-            style = MaterialTheme.typography.titleLarge,
+            style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.ExtraBold,
             color = MaterialTheme.colorScheme.onSurface,
             textAlign = alignment,
@@ -702,26 +804,26 @@ private fun TrackIdentityBlock(
             overflow = TextOverflow.Ellipsis
         )
         if (artist.isNotBlank()) {
-            Spacer(modifier = Modifier.height(3.dp))
+            Spacer(modifier = Modifier.height(if (compact) 2.dp else 3.dp))
             Text(
                 text = artist,
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.primary,
-                fontWeight = FontWeight.Bold,
+                style = if (compact) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodyLarge,
+                color = if (isTrackStyle) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                fontWeight = if (isTrackStyle) FontWeight.Bold else FontWeight.SemiBold,
                 textAlign = alignment,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
         }
         if (!album.isNullOrBlank()) {
-            Spacer(modifier = Modifier.height(4.dp))
+            Spacer(modifier = Modifier.height(if (compact) 2.dp else 4.dp))
             Text(
                 text = album,
-                style = MaterialTheme.typography.bodyMedium,
+                style = if (compact) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontWeight = FontWeight.Medium,
                 textAlign = alignment,
-                maxLines = 2,
+                maxLines = if (compact) 1 else 2,
                 overflow = TextOverflow.Ellipsis
             )
         }
@@ -730,15 +832,17 @@ private fun TrackIdentityBlock(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun MetadataAndSourcePills(
+internal fun MetadataAndSourcePills(
     info: SongAdditionalInfo,
     stationName: String,
     bitrate: String,
-    centered: Boolean
+    centered: Boolean,
+    isSearchingInfo: Boolean = false
 ) {
     val metaPills = remember(info) { buildTrackMetadataPills(info) }
     val sourceLabel = remember(stationName, bitrate) { formatSourceLabel(stationName, bitrate) }
-    if (metaPills.isEmpty() && sourceLabel == null) return
+    val showSearchingPill = isSearchingInfo && metaPills.isEmpty()
+    if (metaPills.isEmpty() && sourceLabel == null && !showSearchingPill) return
 
     FlowRow(
         modifier = Modifier.fillMaxWidth(),
@@ -751,6 +855,9 @@ private fun MetadataAndSourcePills(
         metaPills.forEach { text ->
             InfoChip(text = text)
         }
+        if (showSearchingPill) {
+            SearchingInfoChip()
+        }
         if (sourceLabel != null) {
             InfoChip(
                 text = sourceLabel,
@@ -761,7 +868,36 @@ private fun MetadataAndSourcePills(
 }
 
 @Composable
-private fun SongActionRow(
+private fun SearchingInfoChip() {
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.64f),
+        shape = RoundedCornerShape(8.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(12.dp),
+                strokeWidth = 1.75.dp,
+                color = MaterialTheme.colorScheme.primary
+            )
+            Text(
+                text = stringResource(R.string.info_searching),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+internal fun SongActionRow(
     artist: String,
     title: String,
     stationName: String,
@@ -773,58 +909,69 @@ private fun SongActionRow(
     isSpotifySaveInProgress: Boolean,
     onSaveToSpotify: () -> Unit,
     context: Context,
-    compact: Boolean = false
+    compact: Boolean = false,
+    showMusicServices: Boolean = true
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = if (showMusicServices) {
+            Arrangement.spacedBy(8.dp)
+        } else {
+            Arrangement.Center
+        },
         verticalAlignment = Alignment.CenterVertically
     ) {
-        ActionButton(
-            icon = Icons.Default.MusicNote,
-            label = "Spotify",
-            color = SpotifyBrandColor,
-            compact = compact,
-            modifier = Modifier.weight(1f),
-            onClick = { openSpotifyTrack(context, info.spotifyTrackId, "$artist $title") }
-        )
-        if (showSpotifySaveButton) {
+        if (showMusicServices) {
             ActionButton(
-                icon = if (isSpotifyTrackSaved) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                label = if (isSpotifyTrackSaved) {
-                    stringResource(R.string.spotify_saved_action)
-                } else {
-                    stringResource(R.string.spotify_save_action)
-                },
+                icon = Icons.Default.MusicNote,
+                label = "Spotify",
                 color = SpotifyBrandColor,
-                isHighlighted = isSpotifyTrackSaved,
-                isLoading = isSpotifySaveInProgress,
                 compact = compact,
                 modifier = Modifier.weight(1f),
-                onClick = onSaveToSpotify
+                onClick = { openSpotifyTrack(context, info.spotifyTrackId, "$artist $title") }
+            )
+            if (showSpotifySaveButton) {
+                ActionButton(
+                    icon = if (isSpotifyTrackSaved) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                    label = if (isSpotifyTrackSaved) {
+                        stringResource(R.string.spotify_saved_action)
+                    } else {
+                        stringResource(R.string.spotify_save_action)
+                    },
+                    color = SpotifyBrandColor,
+                    isHighlighted = isSpotifyTrackSaved,
+                    isLoading = isSpotifySaveInProgress,
+                    compact = compact,
+                    modifier = Modifier.weight(1f),
+                    onClick = onSaveToSpotify
+                )
+            }
+            ActionButton(
+                icon = Icons.Default.PlayCircleOutline,
+                label = "YouTube",
+                color = YouTubeBrandColor,
+                compact = compact,
+                modifier = Modifier.weight(1f),
+                onClick = { openYoutubeSearch(context, "$artist $title") }
             )
         }
-        ActionButton(
-            icon = Icons.Default.PlayCircleOutline,
-            label = "YouTube",
-            color = YouTubeBrandColor,
-            compact = compact,
-            modifier = Modifier.weight(1f),
-            onClick = { openYoutubeSearch(context, "$artist $title") }
-        )
         ActionButton(
             icon = Icons.Default.Share,
             label = stringResource(R.string.action_share),
             color = MaterialTheme.colorScheme.primary,
             compact = compact,
-            modifier = Modifier.weight(1f),
+            modifier = if (showMusicServices) {
+                Modifier.weight(1f)
+            } else {
+                Modifier.widthIn(min = 160.dp, max = 220.dp)
+            },
             onClick = { shareSongInfo(context, artist, title, stationName, bitrate, streamUrl, info) }
         )
     }
 }
 
 @Composable
-private fun LyricsStatusSection(
+internal fun LyricsStatusSection(
     lyrics: String?,
     isLoadingLyrics: Boolean,
     artist: String,
@@ -1003,12 +1150,15 @@ private fun LyricsNotFoundRow(
 }
 
 @Composable
-private fun ArtworkLightboxDialog(
-    coverArtUrl: String,
+internal fun ArtworkLightboxDialog(
+    coverArtUrl: String?,
     title: String,
     artist: String,
+    stationName: String = "",
+    stationIconUrl: String = "",
     onDismiss: () -> Unit
 ) {
+    val stationColor = StationArtworkUtils.getStationColor(stationName)
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
@@ -1039,20 +1189,44 @@ private fun ArtworkLightboxDialog(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                AsyncImage(
-                    model = ImageRequest.Builder(LocalContext.current)
-                        .data(coverArtUrl)
-                        .crossfade(true)
-                        .build(),
-                    contentDescription = stringResource(R.string.cd_album_art),
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 420.dp)
-                        .aspectRatio(1f, matchHeightConstraintsFirst = false)
-                        .clip(RoundedCornerShape(16.dp))
-                        .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(16.dp))
-                )
+                if (!coverArtUrl.isNullOrBlank()) {
+                    AsyncImage(
+                        model = ImageRequest.Builder(LocalContext.current)
+                            .data(coverArtUrl)
+                            .crossfade(true)
+                            .build(),
+                        contentDescription = stringResource(R.string.cd_album_art),
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 420.dp)
+                            .aspectRatio(1f, matchHeightConstraintsFirst = false)
+                            .clip(RoundedCornerShape(16.dp))
+                            .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(16.dp))
+                    )
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .size(280.dp)
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(stationColor)
+                            .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(20.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        StationLogoBadge(
+                            stationName = stationName,
+                            iconUrl = stationIconUrl,
+                            innerPadding = 26.dp,
+                            cornerRadius = 20.dp,
+                            borderWidth = 0.dp,
+                            borderColor = Color.Transparent,
+                            fallbackBackground = stationColor,
+                            fallbackTextColor = Color.White.copy(alpha = 0.45f),
+                            fallbackFontSize = 54.sp,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
+                }
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleMedium,
@@ -1203,10 +1377,23 @@ fun SongInfoContentLandscape(
     var showArtworkLightbox by remember { mutableStateOf(false) }
     val isImageLoaded = localImageState is AsyncImagePainter.State.Success
     val metaPills = remember(info) { buildTrackMetadataPills(info) }
+    val sourceLabel = remember(stationName, bitrate) { formatSourceLabel(stationName, bitrate) }
+    val liveBroadcastLabel = stringResource(R.string.live_broadcast)
+    val fallbackHeadline = remember(info, artist, title, stationName, liveBroadcastLabel) {
+        buildTeaserPrimaryText(
+            info = info,
+            artist = artist,
+            title = title,
+            stationName = stationName,
+            liveBroadcastLabel = liveBroadcastLabel
+        )
+    }
     val hasLyrics = !info.lyrics.isNullOrBlank()
 
     Box(
-        modifier = modifier.fillMaxSize()
+        modifier = modifier
+            .fillMaxSize()
+            .clickable(onClick = onOpenFullSheet)
     ) {
         SongInfoAmbientBackdrop(
             coverArtUrl = info.coverArtUrl,
@@ -1268,9 +1455,10 @@ fun SongInfoContentLandscape(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
-                if (!info.album.isNullOrBlank()) {
+                val headlineText = info.album?.trim().takeIf { !it.isNullOrEmpty() } ?: fallbackHeadline
+                if (headlineText.isNotBlank()) {
                     Text(
-                        text = info.album,
+                        text = headlineText,
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onSurface,
                         fontWeight = FontWeight.Bold,
@@ -1291,6 +1479,12 @@ fun SongInfoContentLandscape(
                             InfoChip(text = pillText)
                         }
                     }
+                    Spacer(modifier = Modifier.height(14.dp))
+                } else if (sourceLabel != null) {
+                    InfoChip(
+                        text = sourceLabel,
+                        leadingIcon = Icons.Rounded.Radio
+                    )
                     Spacer(modifier = Modifier.height(14.dp))
                 }
 
@@ -1562,6 +1756,20 @@ private fun SongInfoContentLandscapePreview() {
             ),
             showSpotifySaveButton = true,
             isSpotifyTrackSaved = true
+        )
+    }
+}
+
+@Preview(showBackground = true, backgroundColor = 0xFF0C0E14, widthDp = 440, heightDp = 380)
+@Composable
+private fun SongInfoContentLandscapeFallbackPreview() {
+    KellraadioTheme {
+        SongInfoContentLandscape(
+            artist = "Aktuaalne kaamera",
+            title = "Vikerraadio",
+            stationName = "Vikerraadio",
+            bitrate = "128 kbps",
+            info = SongAdditionalInfo()
         )
     }
 }

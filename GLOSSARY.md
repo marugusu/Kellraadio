@@ -52,6 +52,18 @@ _Avoid_: Lugu, laul kui tehniline salvestis
 Tuvastatud **Pala** laiendatud metaandmed (kaanepilt, album, aasta, žanr, kestus, laulusõnad) koos allikakonteksti ja välistegevustega (Spotify, YouTube, jagamine), mida mitte-muusikalisele **Saatele** ei pärita.
 _Avoid_: Loo lisaaken, lauluinfo hüpik
 
+**Täisekraanmängija (Full-screen Player)**:
+Aktiivse **Jaama** (või tulevikus **Salvestise**) täisekraaniline juhtimis- ja infoekraan, mis kuvab alati kehtiva meediaandmestiku, visuaali ja taasesituse juhtnupud sõltumata väliste API-de vastustest.
+_Avoid_: Suur palainfo, täisvaate hüpik
+
+**Inforiba (Info Bar)**:
+Põhivaate alumises servas (või rõhtpaigutuses mängija all) paiknev kompaktne riba, mis kuvab käimasoleva **Pala** või **Saate** lühivaadet ja avab **Täisekraanmängija**.
+_Avoid_: Teaser, allriba, palariba
+
+**Mängija infokaart (Player Info Card)**:
+Mängija juhtpaneeli ülaosas paiknev **Jaama** ja käimasoleva eetrimetaandmete kaart, mis kuvab taasesituse, äratuse ja taimeri olekut ning avab **Täisekraanmängija**.
+_Avoid_: Ülemine kast, status box
+
 **Saade (Broadcast)**:
 Mitte-muusikaline raadioprogramm, uudiste- või teenusteade, üheosalise metainfoga ülekanne, äratusega salvestatud programm või üle 10 minuti kestev salvestis.
 _Avoid_: Otseeeter kui failitüüp, jutt, Show

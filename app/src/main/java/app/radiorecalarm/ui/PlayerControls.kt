@@ -78,6 +78,10 @@ fun PlayerControls(
     val titleColor = if (isPlaying) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
     val artistColor = if (isPlaying) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
     val extraColor = if (isPlaying) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
+    val hasStation = hasSelectedOrActiveStation(
+        selectedStation = selectedStation,
+        activeStationName = activeStationName
+    )
 
     Column(modifier = modifier) {
 
@@ -97,7 +101,7 @@ fun PlayerControls(
                     )
                 )
                 .clickable(
-                    enabled = songInfo != null,
+                    enabled = hasStation,
                     onClick = {
                         view.performHapticTap()
                         onInfoClick()
@@ -231,7 +235,7 @@ fun PlayerControls(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
                     )
-                    if (songInfo != null) {
+                    if (hasStation) {
                         Spacer(modifier = Modifier.width(6.dp))
                         Icon(
                             imageVector = Icons.Default.ChevronRight,
@@ -495,6 +499,38 @@ private fun PlayerControlsPausedPreview() {
             parsedArtist = "",
             parsedExtra = "",
             playerStatus = "Paused",
+            bitrateInfo = "",
+            alarmInfo = null,
+            alarmDays = emptySet(),
+            sleepTimerMillis = 0L,
+            isFavorite = false,
+            songInfo = null,
+            isRecording = false,
+            recordingDuration = 0L,
+            onInfoClick = {},
+            onPlayPause = {},
+            onSleepClick = {},
+            onAlarmClick = {},
+            onAlarmLongClick = {},
+            onToggleFavorite = {},
+            onRecordClick = {},
+            modifier = Modifier.padding(16.dp)
+        )
+    }
+}
+
+@Preview(showBackground = true, backgroundColor = 0xFF0A0C10)
+@Composable
+private fun PlayerControlsNoStationPreview() {
+    KellraadioTheme {
+        PlayerControls(
+            selectedStation = null,
+            activeStationName = "",
+            isPlaying = false,
+            parsedTitle = "",
+            parsedArtist = "",
+            parsedExtra = "",
+            playerStatus = "",
             bitrateInfo = "",
             alarmInfo = null,
             alarmDays = emptySet(),

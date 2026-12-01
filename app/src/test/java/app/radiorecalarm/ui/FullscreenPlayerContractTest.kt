@@ -1,0 +1,260 @@
+package app.radiorecalarm.ui
+
+import app.radiorecalarm.RadioStation
+import app.radiorecalarm.SongAdditionalInfo
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.util.Calendar
+
+class FullscreenPlayerContractTest {
+
+    @Test
+    fun `buildRadioFullscreenPlaybackState maps live radio controls and timers`() {
+        val station1 = RadioStation(
+            id = 1,
+            name = "Vikerraadio",
+            url = "https://stream/viker",
+            isFavorite = true
+        )
+        val station2 = RadioStation(
+            id = 2,
+            name = "Raadio 2",
+            url = "https://stream/r2",
+            isFavorite = true
+        )
+        val state = MainUiState(
+            isPlaying = true,
+            playerStatus = "Mängib",
+            bitrate = "128 kbps",
+            activeStationName = "Vikerraadio",
+            activeStreamUrl = "https://stream/viker",
+            selectedStationId = 1,
+            stations = listOf(station1, station2),
+            isRecording = true,
+            recordingDuration = 83_000L,
+            recordingCount = 2,
+            sleepTimerRemaining = 905_000L
+        )
+        val alarmCal = Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, 7)
+            set(Calendar.MINUTE, 30)
+        }
+
+        val playback = buildRadioFullscreenPlaybackState(
+            state = state,
+            selectedStation = station1,
+            effectivePlayerStatus = "Mängib",
+            alarmInfo = alarmCal.timeInMillis to "Vikerraadio",
+            alarmDays = setOf(Calendar.MONDAY)
+        )
+
+        assertTrue(playback.isPlaying)
+        assertTrue(playback.canPlayPause)
+        assertTrue(playback.canSkipPrevious)
+        assertTrue(playback.canSkipNext)
+        assertNull(playback.seekState)
+
+        assertNotNull(playback.recordingIndicator)
+        assertEquals(83_000L, playback.recordingIndicator?.durationMs)
+        assertEquals(2, playback.recordingIndicator?.savedCount)
+
+        val radio = playback.radioControls
+        assertNotNull(radio)
+        assertTrue(radio!!.isFavorite)
+        assertTrue(radio.canToggleFavorite)
+        assertTrue(radio.isRecording)
+        assertTrue(radio.canRecord)
+        assertEquals(905_000L, radio.sleepTimerRemainingMs)
+        assertTrue(radio.canOpenSleepTimer)
+        assertEquals(alarmCal.timeInMillis, radio.nextAlarmTimeMillis)
+        assertEquals("Vikerraadio", radio.nextAlarmStationName)
+    }
+
+    @Test
+    fun `buildRadioFullscreenPlaybackState disables skip and record when stopped with single station`() {
+        val singleStation = RadioStation(
+            id = 1,
+            name = "Vikerraadio",
+            url = "https://stream/viker",
+            isFavorite = false
+        )
+        val state = MainUiState(
+            isPlaying = false,
+            selectedStationId = 1,
+            activeStationName = "Vikerraadio",
+            activeStreamUrl = "https://stream/viker",
+            stations = listOf(singleStation),
+            selectedCategory = "All"
+        )
+
+        val playback = buildRadioFullscreenPlaybackState(
+            state = state,
+            selectedStation = singleStation,
+            effectivePlayerStatus = "Peatatud",
+            alarmInfo = null,
+            alarmDays = emptySet()
+        )
+
+        assertFalse(playback.isPlaying)
+        assertTrue(playback.canPlayPause)
+        assertFalse(playback.canSkipPrevious)
+        assertFalse(playback.canSkipNext)
+        assertNull(playback.recordingIndicator)
+        assertFalse(playback.radioControls!!.canRecord)
+        assertFalse(playback.radioControls!!.canOpenSleepTimer)
+        assertTrue(playback.radioControls!!.canOpenAlarm)
+    }
+
+    @Test
+    fun `formatMmSsTimer formats zero and multi-minute durations`() {
+        assertEquals("00:00", formatMmSsTimer(-500L))
+        assertEquals("00:00", formatMmSsTimer(0L))
+        assertEquals("01:23", formatMmSsTimer(83_000L))
+        assertEquals("65:04", formatMmSsTimer((65 * 60 + 4) * 1000L))
+    }
+
+    @Test
+    fun `formatFullscreenTopBarSubtitle joins status and bitrate cleanly`() {
+        assertEquals("Mängib • 128 kbps", formatFullscreenTopBarSubtitle("128 kbps", "Mängib"))
+        assertEquals("128 kbps", formatFullscreenTopBarSubtitle("128 kbps", ""))
+        assertEquals("Peatatud", formatFullscreenTopBarSubtitle("", "Peatatud"))
+        assertEquals("", formatFullscreenTopBarSubtitle("", ""))
+    }
+
+    @Test
+    fun `formatNextAlarmClockLabel formats 24h clock time`() {
+        val cal = Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, 6)
+            set(Calendar.MINUTE, 5)
+        }
+        assertEquals("06:05", formatNextAlarmClockLabel(cal.timeInMillis))
+        assertNull(formatNextAlarmClockLabel(null))
+    }
+
+    @Test
+    fun `resolveFullscreenActionVisibility shows all track actions when artist and title are identified`() {
+        val trackWithoutExternalInfo = FullscreenPlayerMediaState(
+            stationName = "Raadio Elmar",
+            title = "Kauges külas",
+            artist = "Curly Strings",
+            info = SongAdditionalInfo(),
+            showSpotifySaveButton = false
+        )
+        val visibility = resolveFullscreenActionVisibility(trackWithoutExternalInfo, liveBroadcastLabel = "Otseeeter")
+        assertEquals(FullscreenContentKind.TRACK, visibility.contentKind)
+        assertTrue(visibility.showSpotify)
+        assertFalse(visibility.showSpotifySave)
+        assertTrue(visibility.showYouTube)
+        assertTrue(visibility.showShare)
+        assertTrue(visibility.showLyricsSection)
+
+        val trackWithSpotify = trackWithoutExternalInfo.copy(showSpotifySaveButton = true)
+        val visibilityWithSave = resolveFullscreenActionVisibility(trackWithSpotify, liveBroadcastLabel = "Otseeeter")
+        assertTrue(visibilityWithSave.showSpotifySave)
+    }
+
+    @Test
+    fun `resolveFullscreenActionVisibility hides Spotify YouTube and lyrics for broadcast and empty metadata`() {
+        val cases = listOf(
+            // Empty artist & station fallback title
+            FullscreenPlayerMediaState(stationName = "Vikerraadio", title = "Vikerraadio", artist = ""),
+            // Missing artist
+            FullscreenPlayerMediaState(stationName = "Vikerraadio", title = "Hommikuprogramm", artist = "  "),
+            // Missing title
+            FullscreenPlayerMediaState(stationName = "Vikerraadio", title = "", artist = "Curly Strings"),
+            // Generic live placeholder
+            FullscreenPlayerMediaState(stationName = "Vikerraadio", title = "Vikerraadio", artist = "Otseeeter"),
+            FullscreenPlayerMediaState(stationName = "BBC Radio 4", title = "BBC Radio 4", artist = "Live Stream"),
+            // Single-part broadcast parsed with title == stationName
+            FullscreenPlayerMediaState(stationName = "Vikerraadio", title = "Vikerraadio", artist = "Aktuaalne kaamera"),
+            // Ignore terms (news / show pause / ad)
+            FullscreenPlayerMediaState(stationName = "Vikerraadio", title = "Uudised", artist = "ERR"),
+            FullscreenPlayerMediaState(stationName = "Klassikaraadio", title = "Saatepaus", artist = "Klassika")
+        )
+
+        for (mediaState in cases) {
+            val visibility = resolveFullscreenActionVisibility(
+                mediaState = mediaState.copy(showSpotifySaveButton = true),
+                liveBroadcastLabel = "Otseeeter"
+            )
+            assertEquals(FullscreenContentKind.BROADCAST, visibility.contentKind)
+            assertFalse(visibility.showSpotify)
+            assertFalse(visibility.showSpotifySave)
+            assertFalse(visibility.showYouTube)
+            assertTrue(visibility.showShare)
+            assertFalse(visibility.showLyricsSection)
+        }
+    }
+
+    @Test
+    fun `resolveFullscreenIdentityDisplay formats track, single-part broadcast, and empty metadata cleanly`() {
+        val track = FullscreenPlayerMediaState(
+            stationName = "Raadio Elmar",
+            title = "Kauges külas",
+            artist = "Curly Strings",
+            info = SongAdditionalInfo(album = "Üle ilma")
+        )
+        val trackIdentity = resolveFullscreenIdentityDisplay(track, FullscreenContentKind.TRACK, "Otseeeter")
+        assertEquals("Kauges külas", trackIdentity.primaryTitle)
+        assertEquals("Curly Strings", trackIdentity.subtitle)
+        assertEquals("Üle ilma", trackIdentity.album)
+
+        val singlePartShow = FullscreenPlayerMediaState(
+            stationName = "Vikerraadio",
+            title = "Vikerraadio",
+            artist = "Aktuaalne kaamera",
+            info = SongAdditionalInfo(album = "Stale Album")
+        )
+        val showIdentity = resolveFullscreenIdentityDisplay(singlePartShow, FullscreenContentKind.BROADCAST, "Otseeeter")
+        assertEquals("Aktuaalne kaamera", showIdentity.primaryTitle)
+        assertEquals("", showIdentity.subtitle)
+        assertNull(showIdentity.album)
+
+        val emptyLive = FullscreenPlayerMediaState(
+            stationName = "Vikerraadio",
+            title = "Vikerraadio",
+            artist = "Otseeeter"
+        )
+        val liveIdentity = resolveFullscreenIdentityDisplay(emptyLive, FullscreenContentKind.BROADCAST, "Otseeeter")
+        assertEquals("Vikerraadio", liveIdentity.primaryTitle)
+        assertEquals("", liveIdentity.subtitle)
+        assertNull(liveIdentity.album)
+    }
+
+    @Test
+    fun `resolveFullscreenPortraitLayoutSpec keeps primary controls within compact and tall screens`() {
+        val compactSpec = resolveFullscreenPortraitLayoutSpec(
+            availableWidthDp = 360f,
+            availableHeightDp = 500f,
+            hasSeekBar = false,
+            hasAlbum = true,
+            hasRadioControls = true
+        )
+        assertTrue(compactSpec.compact)
+        assertTrue(compactSpec.actionButtonCompact)
+        assertTrue(compactSpec.artworkSizeDp in 96f..220f)
+        val compactControlsTotal = compactSpec.artworkSizeDp +
+            76f + 32f + compactSpec.transportPlaySizeDp + compactSpec.radioTileMinHeightDp + 48f +
+            compactSpec.topSpacerDp + compactSpec.identityGapDp + compactSpec.pillsGapDp +
+            compactSpec.controlsGapDp * 3f
+        assertTrue(
+            "Expected compact primary player ($compactControlsTotal dp) to fit <= 500 dp",
+            compactControlsTotal <= 500f
+        )
+
+        val tallSpec = resolveFullscreenPortraitLayoutSpec(
+            availableWidthDp = 390f,
+            availableHeightDp = 690f,
+            hasSeekBar = false,
+            hasAlbum = true,
+            hasRadioControls = true
+        )
+        assertFalse(tallSpec.compact)
+        assertFalse(tallSpec.actionButtonCompact)
+        assertTrue(tallSpec.artworkSizeDp > compactSpec.artworkSizeDp)
+    }
+}

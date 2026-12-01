@@ -34,7 +34,7 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 
 /**
- * Compact teaser bar shown above navigation or under player controls when track info is available.
+ * Compact Info Bar shown above navigation or under player controls whenever a station is selected or active.
  */
 @Composable
 fun SongInfoTeaser(
@@ -47,18 +47,30 @@ fun SongInfoTeaser(
     shape: Shape = RectangleShape,
     modifier: Modifier = Modifier,
     backgroundBrush: Brush? = null,
-    stationIconUrl: String = ""
+    stationIconUrl: String = "",
+    playbackStatus: String = "",
+    enabled: Boolean = stationName.isNotBlank() || info != null || isLoading
 ) {
-    val primaryText = if (info == null && isLoading) {
-        stringResource(R.string.info_searching)
-    } else {
-        buildTeaserPrimaryText(info = info, artist = artist, title = title)
+    val liveBroadcastLabel = stringResource(R.string.live_broadcast)
+    val builtPrimary = buildTeaserPrimaryText(
+        info = info,
+        artist = artist,
+        title = title,
+        stationName = stationName,
+        liveBroadcastLabel = liveBroadcastLabel
+    )
+    val primaryText = when {
+        builtPrimary.isNotBlank() -> builtPrimary
+        isLoading -> stringResource(R.string.info_searching)
+        else -> stationName.trim()
     }
-    val secondaryText = if (info == null && isLoading) {
-        stationName.trim().takeIf { it.isNotEmpty() }
-    } else {
-        buildTeaserSecondaryText(info = info, artist = artist, title = title, stationName = stationName)
-    }
+    val secondaryText = buildTeaserSecondaryText(
+        info = info,
+        artist = artist,
+        title = title,
+        stationName = stationName,
+        playbackStatus = playbackStatus
+    )
     val hasLyrics = !info?.lyrics.isNullOrBlank()
     val stationColor = StationArtworkUtils.getStationColor(stationName)
     val bgBrush = backgroundBrush ?: SolidColor(MaterialTheme.colorScheme.surface)
@@ -74,7 +86,7 @@ fun SongInfoTeaser(
             .heightIn(min = 64.dp)
             .clip(shape)
             .then(borderModifier)
-            .clickable(enabled = info != null || isLoading, onClick = onClick),
+            .clickable(enabled = enabled, onClick = onClick),
         color = Color.Transparent,
         contentColor = MaterialTheme.colorScheme.onSurface,
         shape = shape
@@ -186,7 +198,7 @@ fun SongInfoTeaser(
                     }
                 }
 
-                if (info != null) {
+                if (enabled) {
                     Icon(
                         imageVector = Icons.Rounded.ChevronRight,
                         contentDescription = null,
@@ -239,6 +251,55 @@ private fun SongInfoTeaserSearchingPreview() {
             artist = "Curly Strings",
             title = "Kauges külas",
             stationName = "Raadio Elmar",
+            playbackStatus = "Mängib",
+            onClick = {}
+        )
+    }
+}
+
+@Preview(showBackground = true, backgroundColor = 0xFF0A0C10)
+@Composable
+private fun SongInfoTeaserTrackNoExternalInfoPreview() {
+    KellraadioTheme {
+        SongInfoTeaser(
+            info = null,
+            isLoading = false,
+            artist = "Curly Strings",
+            title = "Kauges külas",
+            stationName = "Raadio Elmar",
+            playbackStatus = "Mängib",
+            onClick = {}
+        )
+    }
+}
+
+@Preview(showBackground = true, backgroundColor = 0xFF0A0C10)
+@Composable
+private fun SongInfoTeaserBroadcastPreview() {
+    KellraadioTheme {
+        SongInfoTeaser(
+            info = null,
+            isLoading = false,
+            artist = "Aktuaalne kaamera",
+            title = "Vikerraadio",
+            stationName = "Vikerraadio",
+            playbackStatus = "Mängib",
+            onClick = {}
+        )
+    }
+}
+
+@Preview(showBackground = true, backgroundColor = 0xFF0A0C10)
+@Composable
+private fun SongInfoTeaserPausedPreview() {
+    KellraadioTheme {
+        SongInfoTeaser(
+            info = null,
+            isLoading = false,
+            artist = "",
+            title = "",
+            stationName = "Rock FM",
+            playbackStatus = "Peatatud",
             onClick = {}
         )
     }

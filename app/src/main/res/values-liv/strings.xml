@@ -337,4 +337,11 @@
     <string name="station_editor_test_error">"Strīmi äb sōdõd mäņgõ"</string>
     <string name="station_editor_country_unspecified">"Äb mārõtõd"</string>
     <string name="station_editor_subgroup_hint">"Valīmi (nt ERR, Rock, Uudīzt)"</string>
+
+    <!-- Fullscreen Player -->
+    <string name="cd_previous_station">"Iedmõz stacij"</string>
+    <string name="cd_next_station">"Tuoiz stacij"</string>
+    <string name="player_favorite_short">"Lemmig"</string>
+    <string name="player_sleep_short">"Magāntaimer"</string>
+    <string name="player_alarm_short">"Āratõmiz"</string>
 </resources>
