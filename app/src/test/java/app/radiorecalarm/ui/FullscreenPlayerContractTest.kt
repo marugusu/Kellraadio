@@ -220,9 +220,23 @@ class FullscreenPlayerContractTest {
             artist = "Otseeeter"
         )
         val liveIdentity = resolveFullscreenIdentityDisplay(emptyLive, FullscreenContentKind.BROADCAST, "Otseeeter")
-        assertEquals("Otseeeter", liveIdentity.primaryTitle)
+        assertEquals("Vikerraadio", liveIdentity.primaryTitle)
         assertEquals("", liveIdentity.subtitle)
         assertNull(liveIdentity.album)
+
+        val noStationFallback = FullscreenPlayerMediaState(
+            stationName = "",
+            title = "",
+            artist = "Otseeeter"
+        )
+        val noStationIdentity = resolveFullscreenIdentityDisplay(
+            noStationFallback,
+            FullscreenContentKind.BROADCAST,
+            "Otseeeter"
+        )
+        assertEquals("Otseeeter", noStationIdentity.primaryTitle)
+        assertEquals("", noStationIdentity.subtitle)
+        assertNull(noStationIdentity.album)
     }
 
     @Test
@@ -263,16 +277,15 @@ class FullscreenPlayerContractTest {
             availableWidthDp = 360f,
             availableHeightDp = 500f,
             hasSeekBar = false,
-            hasAlbum = true,
             hasRadioControls = true
         )
         assertTrue(compactSpec.compact)
         assertTrue(compactSpec.actionButtonCompact)
         assertTrue(compactSpec.artworkSizeDp in 96f..220f)
         val compactControlsTotal = compactSpec.artworkSizeDp +
-            76f + 32f + compactSpec.transportPlaySizeDp + compactSpec.radioTileMinHeightDp + 48f +
-            compactSpec.topSpacerDp + compactSpec.identityGapDp + compactSpec.pillsGapDp +
-            compactSpec.controlsGapDp * 3f
+            compactSpec.identityAndPillsMinHeightDp + compactSpec.transportPlaySizeDp +
+            compactSpec.radioTileMinHeightDp + 48f +
+            compactSpec.topSpacerDp + compactSpec.identityGapDp + compactSpec.controlsGapDp * 3f
         assertTrue(
             "Expected compact primary player ($compactControlsTotal dp) to fit <= 500 dp",
             compactControlsTotal <= 500f
@@ -282,11 +295,38 @@ class FullscreenPlayerContractTest {
             availableWidthDp = 390f,
             availableHeightDp = 690f,
             hasSeekBar = false,
-            hasAlbum = true,
             hasRadioControls = true
         )
         assertFalse(tallSpec.compact)
         assertFalse(tallSpec.actionButtonCompact)
         assertTrue(tallSpec.artworkSizeDp > compactSpec.artworkSizeDp)
+        assertTrue(tallSpec.identityAndPillsMinHeightDp > compactSpec.identityAndPillsMinHeightDp)
+    }
+
+    @Test
+    fun `resolveFullscreenLandscapeLayoutSpec allocates large artwork and fits right controls on phone landscape`() {
+        val phoneSpec = resolveFullscreenLandscapeLayoutSpec(
+            availableWidthDp = 840f,
+            availableHeightDp = 320f
+        )
+        assertTrue(phoneSpec.compactHeight)
+        assertTrue(
+            "Expected large landscape artwork (${phoneSpec.artworkSizeDp} dp) >= 240 dp",
+            phoneSpec.artworkSizeDp >= 240f
+        )
+        val rightControlsTotal = phoneSpec.identityAndPillsMinHeightDp +
+            phoneSpec.transportPlaySizeDp + phoneSpec.radioTileMinHeightDp + 42f +
+            (phoneSpec.controlsGapDp * 3f) + (phoneSpec.verticalPaddingDp * 2f)
+        assertTrue(
+            "Expected right controls ($rightControlsTotal dp) to fit <= 320 dp",
+            rightControlsTotal <= 320f
+        )
+
+        val tabletSpec = resolveFullscreenLandscapeLayoutSpec(
+            availableWidthDp = 1200f,
+            availableHeightDp = 650f
+        )
+        assertFalse(tabletSpec.compactHeight)
+        assertTrue(tabletSpec.artworkSizeDp >= 300f)
     }
 }
