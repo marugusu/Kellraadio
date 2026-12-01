@@ -15,8 +15,10 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
@@ -99,7 +101,6 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.min
 import app.radiorecalarm.AppConfig
 import app.radiorecalarm.R
 import app.radiorecalarm.SongAdditionalInfo
@@ -255,13 +256,6 @@ fun FullscreenPlayerScreen(
     val isTrack = visibility.contentKind == FullscreenContentKind.TRACK
     val effectiveInfo = if (isTrack) mediaState.info else SongAdditionalInfo()
     val effectiveCoverArtUrl = effectiveInfo.coverArtUrl?.takeIf { it.isNotBlank() }
-    val hasMetadataPills = remember(effectiveInfo, isTrack, mediaState.isFetchingInfo) {
-        hasFullscreenMetadataPills(
-            info = effectiveInfo,
-            isTrack = isTrack,
-            isFetchingInfo = mediaState.isFetchingInfo
-        )
-    }
     val identity = remember(mediaState, visibility.contentKind, liveBroadcastLabel) {
         resolveFullscreenIdentityDisplay(mediaState, visibility.contentKind, liveBroadcastLabel)
     }
@@ -270,6 +264,39 @@ fun FullscreenPlayerScreen(
     val stationColor = StationArtworkUtils.getStationColor(mediaState.stationName)
     val isBlurSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     val backgroundColor = MaterialTheme.colorScheme.background
+    val identityCrossfadeState = remember(
+        identity,
+        isTrack,
+        effectiveInfo.year,
+        effectiveInfo.genre,
+        effectiveInfo.trackNumber,
+        effectiveInfo.durationMs,
+        mediaState.isFetchingInfo
+    ) {
+        FullscreenIdentityCrossfadeState(
+            identity = identity,
+            isTrack = isTrack,
+            pillInfo = if (isTrack) {
+                SongAdditionalInfo(
+                    year = effectiveInfo.year,
+                    genre = effectiveInfo.genre,
+                    trackNumber = effectiveInfo.trackNumber,
+                    durationMs = effectiveInfo.durationMs
+                )
+            } else {
+                SongAdditionalInfo()
+            },
+            isSearchingInfo = isTrack && mediaState.isFetchingInfo
+        )
+    }
+
+    val portraitScrollState = rememberScrollState()
+    val landscapeRightScrollState = rememberScrollState()
+    val stationResetKey = mediaState.streamUrl.ifBlank { mediaState.stationName }
+    LaunchedEffect(stationResetKey) {
+        portraitScrollState.scrollTo(0)
+        landscapeRightScrollState.scrollTo(0)
+    }
 
     var imageState by remember(effectiveCoverArtUrl) {
         mutableStateOf<AsyncImagePainter.State>(AsyncImagePainter.State.Empty)
@@ -344,40 +371,35 @@ fun FullscreenPlayerScreen(
                 }
 
                 if (isLandscapeWide) {
-                    val isCompactLandscapeHeight = containerMaxHeight < 420.dp
-                    val controlsGap = if (isCompactLandscapeHeight) 10.dp else 14.dp
-                    val hasExpandedLyrics = visibility.showLyricsSection && !effectiveInfo.lyrics.isNullOrBlank()
+                    val landscapeSpec = remember(containerMaxWidth, containerMaxHeight) {
+                        resolveFullscreenLandscapeLayoutSpec(
+                            availableWidthDp = containerMaxWidth.value,
+                            availableHeightDp = containerMaxHeight.value
+                        )
+                    }
 
                     Row(
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(
-                                horizontal = 24.dp,
-                                vertical = if (isCompactLandscapeHeight) 6.dp else 10.dp
+                                horizontal = landscapeSpec.horizontalPaddingDp.dp,
+                                vertical = landscapeSpec.verticalPaddingDp.dp
                             ),
-                        horizontalArrangement = Arrangement.spacedBy(24.dp),
+                        horizontalArrangement = Arrangement.spacedBy(landscapeSpec.columnGapDp.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(
+                        Box(
                             modifier = Modifier
-                                .weight(0.43f)
-                                .fillMaxHeight()
-                                .then(scrollConnectionModifier)
-                                .verticalScroll(rememberScrollState()),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center
+                                .weight(0.5f)
+                                .fillMaxHeight(),
+                            contentAlignment = Alignment.Center
                         ) {
-                            val artworkSize = min(
-                                containerMaxWidth * 0.30f,
-                                containerMaxHeight * 0.48f
-                            ).coerceIn(96.dp, 228.dp)
-
                             HeroCenterpieceCard(
                                 coverArtUrl = effectiveCoverArtUrl,
                                 stationName = mediaState.stationName,
                                 stationIconUrl = mediaState.stationIconUrl,
                                 stationColor = stationColor,
-                                artworkSize = artworkSize,
+                                artworkSize = landscapeSpec.artworkSizeDp.dp,
                                 isCoverArtLoaded = isCoverArtLoaded,
                                 isSubdued = isSubdued,
                                 onImageState = { imageState = it },
@@ -387,50 +409,28 @@ fun FullscreenPlayerScreen(
                                     null
                                 }
                             )
-
-                            Spacer(modifier = Modifier.height(if (isCompactLandscapeHeight) 10.dp else 14.dp))
-
-                            Crossfade(
-                                targetState = identity,
-                                animationSpec = tween(durationMillis = 320),
-                                label = "landscape_identity_crossfade"
-                            ) { currentIdentity ->
-                                TrackIdentityBlock(
-                                    title = currentIdentity.primaryTitle,
-                                    artist = currentIdentity.subtitle,
-                                    album = currentIdentity.album,
-                                    centered = true,
-                                    isTrackStyle = isTrack,
-                                    compact = isCompactLandscapeHeight
-                                )
-                            }
-
-                            if (hasMetadataPills) {
-                                Spacer(modifier = Modifier.height(if (isCompactLandscapeHeight) 6.dp else 10.dp))
-
-                                MetadataAndSourcePills(
-                                    info = effectiveInfo,
-                                    stationName = mediaState.stationName,
-                                    bitrate = mediaState.bitrate,
-                                    centered = true,
-                                    isSearchingInfo = isTrack && mediaState.isFetchingInfo,
-                                    showSourcePill = false
-                                )
-                            }
                         }
 
                         Column(
                             modifier = Modifier
-                                .weight(0.57f)
+                                .weight(0.5f)
                                 .fillMaxHeight()
                                 .then(scrollConnectionModifier)
-                                .verticalScroll(rememberScrollState()),
+                                .verticalScroll(landscapeRightScrollState),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(
-                                controlsGap,
-                                if (hasExpandedLyrics) Alignment.Top else Alignment.CenterVertically
+                                landscapeSpec.controlsGapDp.dp,
+                                Alignment.Top
                             )
                         ) {
+                            FullscreenIdentityAndPillsSlot(
+                                state = identityCrossfadeState,
+                                minHeight = landscapeSpec.identityAndPillsMinHeightDp.dp,
+                                pillsGap = landscapeSpec.pillsGapDp.dp,
+                                compact = landscapeSpec.compactHeight,
+                                label = "landscape_identity_crossfade"
+                            )
+
                             playbackState.seekState?.let { seek ->
                                 FullscreenSeekBar(
                                     seekState = seek,
@@ -441,8 +441,8 @@ fun FullscreenPlayerScreen(
                             FullscreenTransportRow(
                                 playbackState = playbackState,
                                 playbackController = playbackController,
-                                playButtonSize = if (isCompactLandscapeHeight) 60.dp else 72.dp,
-                                skipButtonSize = if (isCompactLandscapeHeight) 48.dp else 56.dp
+                                playButtonSize = landscapeSpec.transportPlaySizeDp.dp,
+                                skipButtonSize = landscapeSpec.transportSkipSizeDp.dp
                             )
 
                             playbackState.radioControls?.let { radioControls ->
@@ -452,7 +452,7 @@ fun FullscreenPlayerScreen(
                                     onToggleRecording = playbackController::onToggleRecording,
                                     onOpenSleepTimer = playbackController::onOpenSleepTimer,
                                     onOpenAlarm = playbackController::onOpenAlarm,
-                                    tileMinHeight = if (isCompactLandscapeHeight) 48.dp else 56.dp
+                                    tileMinHeight = landscapeSpec.radioTileMinHeightDp.dp
                                 )
                             }
 
@@ -472,29 +472,21 @@ fun FullscreenPlayerScreen(
                                 showMusicServices = visibility.showSpotify
                             )
 
-                            if (visibility.showLyricsSection) {
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-
-                                Crossfade(
-                                    targetState = Triple(mediaState.artist, mediaState.title, effectiveInfo.lyrics),
-                                    animationSpec = tween(durationMillis = 320),
+                            AnimatedVisibility(
+                                visible = visibility.showLyricsSection,
+                                enter = fadeIn(tween(260)) + expandVertically(tween(260)),
+                                exit = fadeOut(tween(180)) + shrinkVertically(tween(180))
+                            ) {
+                                FullscreenLyricsBlock(
+                                    artist = mediaState.artist,
+                                    title = mediaState.title,
+                                    stationName = mediaState.stationName,
+                                    lyrics = effectiveInfo.lyrics,
+                                    isLoadingLyrics = mediaState.isLoadingLyrics,
+                                    topSpacing = 2.dp,
+                                    bottomSpacing = 12.dp,
                                     label = "landscape_lyrics_crossfade"
-                                ) { (lyricsArtist, lyricsTitle, lyricsText) ->
-                                    LyricsStatusSection(
-                                        lyrics = lyricsText,
-                                        isLoadingLyrics = mediaState.isLoadingLyrics,
-                                        artist = lyricsArtist,
-                                        title = lyricsTitle.ifBlank { mediaState.stationName },
-                                        onCopyLyrics = { text -> copyLyricsWithFeedback(context, text) },
-                                        onSearchLyricsOnline = {
-                                            openLyricsWebSearch(
-                                                context,
-                                                lyricsArtist,
-                                                lyricsTitle.ifBlank { mediaState.stationName }
-                                            )
-                                        }
-                                    )
-                                }
+                                )
                             }
                         }
                     }
@@ -503,17 +495,13 @@ fun FullscreenPlayerScreen(
                         containerMaxWidth,
                         containerMaxHeight,
                         playbackState.seekState != null,
-                        !identity.album.isNullOrBlank(),
-                        playbackState.radioControls != null,
-                        hasMetadataPills
+                        playbackState.radioControls != null
                     ) {
                         resolveFullscreenPortraitLayoutSpec(
                             availableWidthDp = containerMaxWidth.value,
                             availableHeightDp = containerMaxHeight.value,
                             hasSeekBar = playbackState.seekState != null,
-                            hasAlbum = !identity.album.isNullOrBlank(),
-                            hasRadioControls = playbackState.radioControls != null,
-                            hasMetadataPills = hasMetadataPills
+                            hasRadioControls = playbackState.radioControls != null
                         )
                     }
 
@@ -521,151 +509,103 @@ fun FullscreenPlayerScreen(
                         modifier = Modifier
                             .fillMaxSize()
                             .then(scrollConnectionModifier)
-                            .verticalScroll(rememberScrollState())
+                            .verticalScroll(portraitScrollState)
                             .padding(horizontal = 24.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Column(
-                            modifier = if (visibility.showLyricsSection) {
-                                Modifier.fillMaxWidth()
+                        Spacer(modifier = Modifier.height(portraitSpec.topSpacerDp.dp))
+
+                        HeroCenterpieceCard(
+                            coverArtUrl = effectiveCoverArtUrl,
+                            stationName = mediaState.stationName,
+                            stationIconUrl = mediaState.stationIconUrl,
+                            stationColor = stationColor,
+                            artworkSize = portraitSpec.artworkSizeDp.dp,
+                            isCoverArtLoaded = isCoverArtLoaded,
+                            isSubdued = isSubdued,
+                            onImageState = { imageState = it },
+                            onArtworkClick = if (isCoverArtLoaded) {
+                                { showArtworkLightbox = true }
                             } else {
-                                Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(min = containerMaxHeight)
-                            },
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = if (visibility.showLyricsSection) {
-                                Arrangement.Top
-                            } else {
-                                Arrangement.Center
+                                null
                             }
+                        )
+
+                        Spacer(modifier = Modifier.height(portraitSpec.identityGapDp.dp))
+
+                        FullscreenIdentityAndPillsSlot(
+                            state = identityCrossfadeState,
+                            minHeight = portraitSpec.identityAndPillsMinHeightDp.dp,
+                            pillsGap = portraitSpec.pillsGapDp.dp,
+                            compact = portraitSpec.compact,
+                            label = "portrait_identity_crossfade"
+                        )
+
+                        Spacer(modifier = Modifier.height(portraitSpec.controlsGapDp.dp))
+
+                        playbackState.seekState?.let { seek ->
+                            FullscreenSeekBar(
+                                seekState = seek,
+                                onSeekTo = playbackController::onSeekTo
+                            )
+                            Spacer(modifier = Modifier.height(portraitSpec.controlsGapDp.dp))
+                        }
+
+                        FullscreenTransportRow(
+                            playbackState = playbackState,
+                            playbackController = playbackController,
+                            playButtonSize = portraitSpec.transportPlaySizeDp.dp,
+                            skipButtonSize = portraitSpec.transportSkipSizeDp.dp
+                        )
+
+                        playbackState.radioControls?.let { radioControls ->
+                            Spacer(modifier = Modifier.height(portraitSpec.controlsGapDp.dp))
+                            FullscreenRadioControlsRow(
+                                controls = radioControls,
+                                onToggleFavorite = playbackController::onToggleFavorite,
+                                onToggleRecording = playbackController::onToggleRecording,
+                                onOpenSleepTimer = playbackController::onOpenSleepTimer,
+                                onOpenAlarm = playbackController::onOpenAlarm,
+                                tileMinHeight = portraitSpec.radioTileMinHeightDp.dp
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(portraitSpec.controlsGapDp.dp))
+
+                        SongActionRow(
+                            artist = mediaState.artist,
+                            title = identity.primaryTitle,
+                            stationName = mediaState.stationName,
+                            bitrate = mediaState.bitrate,
+                            streamUrl = mediaState.streamUrl,
+                            info = effectiveInfo,
+                            showSpotifySaveButton = visibility.showSpotifySave,
+                            isSpotifyTrackSaved = mediaState.isSpotifyTrackSaved,
+                            isSpotifySaveInProgress = mediaState.isSpotifySaveInProgress,
+                            onSaveToSpotify = onSaveToSpotify,
+                            context = context,
+                            compact = portraitSpec.actionButtonCompact,
+                            showMusicServices = visibility.showSpotify
+                        )
+
+                        AnimatedVisibility(
+                            visible = visibility.showLyricsSection,
+                            enter = fadeIn(tween(260)) + expandVertically(tween(260)),
+                            exit = fadeOut(tween(180)) + shrinkVertically(tween(180))
                         ) {
-                            if (visibility.showLyricsSection) {
-                                Spacer(modifier = Modifier.height(portraitSpec.topSpacerDp.dp))
-                            }
-
-                            HeroCenterpieceCard(
-                                coverArtUrl = effectiveCoverArtUrl,
-                                stationName = mediaState.stationName,
-                                stationIconUrl = mediaState.stationIconUrl,
-                                stationColor = stationColor,
-                                artworkSize = portraitSpec.artworkSizeDp.dp,
-                                isCoverArtLoaded = isCoverArtLoaded,
-                                isSubdued = isSubdued,
-                                onImageState = { imageState = it },
-                                onArtworkClick = if (isCoverArtLoaded) {
-                                    { showArtworkLightbox = true }
-                                } else {
-                                    null
-                                }
-                            )
-
-                            Spacer(modifier = Modifier.height(portraitSpec.identityGapDp.dp))
-
-                            Crossfade(
-                                targetState = identity,
-                                animationSpec = tween(durationMillis = 320),
-                                label = "portrait_identity_crossfade"
-                            ) { currentIdentity ->
-                                TrackIdentityBlock(
-                                    title = currentIdentity.primaryTitle,
-                                    artist = currentIdentity.subtitle,
-                                    album = currentIdentity.album,
-                                    centered = true,
-                                    isTrackStyle = isTrack,
-                                    compact = portraitSpec.compact
-                                )
-                            }
-
-                            if (hasMetadataPills) {
-                                Spacer(modifier = Modifier.height(portraitSpec.pillsGapDp.dp))
-
-                                MetadataAndSourcePills(
-                                    info = effectiveInfo,
-                                    stationName = mediaState.stationName,
-                                    bitrate = mediaState.bitrate,
-                                    centered = true,
-                                    isSearchingInfo = isTrack && mediaState.isFetchingInfo,
-                                    showSourcePill = false
-                                )
-                            }
-
-                            Spacer(modifier = Modifier.height(portraitSpec.controlsGapDp.dp))
-
-                            playbackState.seekState?.let { seek ->
-                                FullscreenSeekBar(
-                                    seekState = seek,
-                                    onSeekTo = playbackController::onSeekTo
-                                )
-                                Spacer(modifier = Modifier.height(portraitSpec.controlsGapDp.dp))
-                            }
-
-                            FullscreenTransportRow(
-                                playbackState = playbackState,
-                                playbackController = playbackController,
-                                playButtonSize = portraitSpec.transportPlaySizeDp.dp,
-                                skipButtonSize = portraitSpec.transportSkipSizeDp.dp
-                            )
-
-                            playbackState.radioControls?.let { radioControls ->
-                                Spacer(modifier = Modifier.height(portraitSpec.controlsGapDp.dp))
-                                FullscreenRadioControlsRow(
-                                    controls = radioControls,
-                                    onToggleFavorite = playbackController::onToggleFavorite,
-                                    onToggleRecording = playbackController::onToggleRecording,
-                                    onOpenSleepTimer = playbackController::onOpenSleepTimer,
-                                    onOpenAlarm = playbackController::onOpenAlarm,
-                                    tileMinHeight = portraitSpec.radioTileMinHeightDp.dp
-                                )
-                            }
-
-                            Spacer(modifier = Modifier.height(portraitSpec.controlsGapDp.dp))
-
-                            SongActionRow(
+                            FullscreenLyricsBlock(
                                 artist = mediaState.artist,
-                                title = identity.primaryTitle,
+                                title = mediaState.title,
                                 stationName = mediaState.stationName,
-                                bitrate = mediaState.bitrate,
-                                streamUrl = mediaState.streamUrl,
-                                info = effectiveInfo,
-                                showSpotifySaveButton = visibility.showSpotifySave,
-                                isSpotifyTrackSaved = mediaState.isSpotifyTrackSaved,
-                                isSpotifySaveInProgress = mediaState.isSpotifySaveInProgress,
-                                onSaveToSpotify = onSaveToSpotify,
-                                context = context,
-                                compact = portraitSpec.actionButtonCompact,
-                                showMusicServices = visibility.showSpotify
+                                lyrics = effectiveInfo.lyrics,
+                                isLoadingLyrics = mediaState.isLoadingLyrics,
+                                topSpacing = 16.dp,
+                                bottomSpacing = 0.dp,
+                                label = "portrait_lyrics_crossfade"
                             )
                         }
 
-                        if (visibility.showLyricsSection) {
-                            Spacer(modifier = Modifier.height(16.dp))
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                            Spacer(modifier = Modifier.height(14.dp))
-
-                            Crossfade(
-                                targetState = Triple(mediaState.artist, mediaState.title, effectiveInfo.lyrics),
-                                animationSpec = tween(durationMillis = 320),
-                                label = "portrait_lyrics_crossfade"
-                            ) { (lyricsArtist, lyricsTitle, lyricsText) ->
-                                LyricsStatusSection(
-                                    lyrics = lyricsText,
-                                    isLoadingLyrics = mediaState.isLoadingLyrics,
-                                    artist = lyricsArtist,
-                                    title = lyricsTitle.ifBlank { mediaState.stationName },
-                                    onCopyLyrics = { text -> copyLyricsWithFeedback(context, text) },
-                                    onSearchLyricsOnline = {
-                                        openLyricsWebSearch(
-                                            context,
-                                            lyricsArtist,
-                                            lyricsTitle.ifBlank { mediaState.stationName }
-                                        )
-                                    }
-                                )
-                            }
-
-                            Spacer(modifier = Modifier.height(24.dp))
-                        }
+                        Spacer(modifier = Modifier.height(24.dp))
                     }
                 }
             }
@@ -754,16 +694,18 @@ private fun FullscreenPlayerTopBar(
                         overflow = TextOverflow.Ellipsis,
                         textAlign = TextAlign.Center
                     )
-                    if (displaySubtitle.isNotBlank()) {
-                        Text(
-                            text = displaySubtitle,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            textAlign = TextAlign.Center
-                        )
-                    }
+                    Text(
+                        text = displaySubtitle.ifBlank { " " },
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (displaySubtitle.isBlank()) {
+                            Color.Transparent
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center
+                    )
                 }
             }
 
@@ -772,6 +714,112 @@ private fun FullscreenPlayerTopBar(
             } else {
                 Spacer(modifier = Modifier.width(48.dp))
             }
+        }
+    }
+}
+
+private data class FullscreenIdentityCrossfadeState(
+    val identity: FullscreenIdentityDisplay,
+    val isTrack: Boolean,
+    val pillInfo: SongAdditionalInfo,
+    val isSearchingInfo: Boolean
+)
+
+@Composable
+private fun FullscreenIdentityAndPillsSlot(
+    state: FullscreenIdentityCrossfadeState,
+    minHeight: Dp,
+    pillsGap: Dp,
+    compact: Boolean,
+    label: String
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = minHeight),
+        contentAlignment = Alignment.TopCenter
+    ) {
+        Crossfade(
+            targetState = state,
+            animationSpec = tween(durationMillis = 280),
+            label = label,
+            modifier = Modifier.fillMaxWidth()
+        ) { current ->
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                TrackIdentityBlock(
+                    title = current.identity.primaryTitle,
+                    artist = current.identity.subtitle,
+                    album = current.identity.album,
+                    centered = true,
+                    isTrackStyle = current.isTrack,
+                    compact = compact
+                )
+                val showPills = hasFullscreenMetadataPills(
+                    info = current.pillInfo,
+                    isTrack = current.isTrack,
+                    isFetchingInfo = current.isSearchingInfo
+                )
+                if (showPills) {
+                    Spacer(modifier = Modifier.height(pillsGap))
+                    MetadataAndSourcePills(
+                        info = current.pillInfo,
+                        stationName = "",
+                        bitrate = "",
+                        centered = true,
+                        isSearchingInfo = current.isTrack && current.isSearchingInfo,
+                        showSourcePill = false
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FullscreenLyricsBlock(
+    artist: String,
+    title: String,
+    stationName: String,
+    lyrics: String?,
+    isLoadingLyrics: Boolean,
+    topSpacing: Dp,
+    bottomSpacing: Dp,
+    label: String
+) {
+    val context = LocalContext.current
+    Column(modifier = Modifier.fillMaxWidth()) {
+        if (topSpacing > 0.dp) {
+            Spacer(modifier = Modifier.height(topSpacing))
+        }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        Spacer(modifier = Modifier.height(14.dp))
+
+        Crossfade(
+            targetState = Triple(artist, title, lyrics),
+            animationSpec = tween(durationMillis = 280),
+            label = label
+        ) { (lyricsArtist, lyricsTitle, lyricsText) ->
+            LyricsStatusSection(
+                lyrics = lyricsText,
+                isLoadingLyrics = isLoadingLyrics,
+                artist = lyricsArtist,
+                title = lyricsTitle.ifBlank { stationName },
+                onCopyLyrics = { text -> copyLyricsWithFeedback(context, text) },
+                onSearchLyricsOnline = {
+                    openLyricsWebSearch(
+                        context,
+                        lyricsArtist,
+                        lyricsTitle.ifBlank { stationName }
+                    )
+                }
+            )
+        }
+
+        if (bottomSpacing > 0.dp) {
+            Spacer(modifier = Modifier.height(bottomSpacing))
         }
     }
 }

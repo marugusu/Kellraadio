@@ -203,12 +203,27 @@ internal data class FullscreenPortraitLayoutSpec(
     val artworkSizeDp: Float,
     val topSpacerDp: Float,
     val identityGapDp: Float,
+    val identityAndPillsMinHeightDp: Float,
     val pillsGapDp: Float,
     val controlsGapDp: Float,
     val transportPlaySizeDp: Float,
     val transportSkipSizeDp: Float,
     val radioTileMinHeightDp: Float,
     val actionButtonCompact: Boolean
+)
+
+internal data class FullscreenLandscapeLayoutSpec(
+    val compactHeight: Boolean,
+    val artworkSizeDp: Float,
+    val identityAndPillsMinHeightDp: Float,
+    val pillsGapDp: Float,
+    val controlsGapDp: Float,
+    val transportPlaySizeDp: Float,
+    val transportSkipSizeDp: Float,
+    val radioTileMinHeightDp: Float,
+    val horizontalPaddingDp: Float,
+    val verticalPaddingDp: Float,
+    val columnGapDp: Float
 )
 
 /**
@@ -304,8 +319,8 @@ internal fun resolveFullscreenIdentityDisplay(
     val primaryTitle = when {
         titleIsMeaningful -> cleanTitle
         artistIsMeaningful -> cleanArtist
-        cleanLiveLabel.isNotEmpty() -> cleanLiveLabel
         cleanStation.isNotEmpty() -> cleanStation
+        cleanLiveLabel.isNotEmpty() -> cleanLiveLabel
         else -> cleanTitle
     }
     val subtitle = if (titleIsMeaningful && artistIsMeaningful) cleanArtist else ""
@@ -317,17 +332,15 @@ internal fun resolveFullscreenIdentityDisplay(
 }
 
 /**
- * Computes responsive portrait hero artwork and control dimensions so the primary player
- * (artwork, identity, metadata pills, transport, radio controls, and external actions)
- * fits on the first screen without scrolling across compact and tall phones.
+ * Computes responsive portrait hero artwork and control dimensions from screen size alone
+ * so the primary player stays top-anchored with fixed artwork and button positions across
+ * station switches, track/broadcast transitions, and async metadata updates.
  */
 internal fun resolveFullscreenPortraitLayoutSpec(
     availableWidthDp: Float,
     availableHeightDp: Float,
     hasSeekBar: Boolean,
-    hasAlbum: Boolean,
-    hasRadioControls: Boolean,
-    hasMetadataPills: Boolean = true
+    hasRadioControls: Boolean
 ): FullscreenPortraitLayoutSpec {
     val safeWidth = availableWidthDp.coerceAtLeast(240f)
     val safeHeight = availableHeightDp.coerceAtLeast(320f)
@@ -335,26 +348,23 @@ internal fun resolveFullscreenPortraitLayoutSpec(
 
     val topSpacerDp = if (compact) 4f else 8f
     val identityGapDp = if (compact) 10f else 14f
-    val pillsGapDp = if (hasMetadataPills) (if (compact) 6f else 10f) else 0f
+    val pillsGapDp = if (compact) 6f else 10f
     val controlsGapDp = if (compact) 10f else 14f
     val transportPlaySizeDp = if (compact) 60f else 72f
     val transportSkipSizeDp = if (compact) 48f else 56f
     val radioTileMinHeightDp = if (compact) 48f else 56f
     val actionButtonCompact = compact
 
-    val identityHeight = if (hasAlbum) {
-        if (compact) 76f else 90f
-    } else {
-        if (compact) 56f else 66f
-    }
-    val pillsHeight = if (hasMetadataPills) (if (compact) 32f else 36f) else 0f
+    val identityHeight = if (compact) 76f else 90f
+    val pillsHeight = if (compact) 32f else 36f
+    val identityAndPillsMinHeightDp = identityHeight + pillsGapDp + pillsHeight
     val seekHeight = if (hasSeekBar) (if (compact) 54f else 62f) + controlsGapDp else 0f
     val radioHeight = if (hasRadioControls) radioTileMinHeightDp + controlsGapDp else 0f
     val actionHeight = if (actionButtonCompact) 48f else 54f
-    val gapsSum = topSpacerDp + identityGapDp + pillsGapDp + (controlsGapDp * 2f) + 12f
+    val gapsSum = topSpacerDp + identityGapDp + (controlsGapDp * 2f) + 12f
 
     val remainingForArt = safeHeight - (
-        identityHeight + pillsHeight + seekHeight + transportPlaySizeDp + radioHeight + actionHeight + gapsSum
+        identityAndPillsMinHeightDp + seekHeight + transportPlaySizeDp + radioHeight + actionHeight + gapsSum
     )
     val maxArtByWidth = safeWidth * (if (compact) 0.54f else 0.60f)
     val maxArtByHeight = safeHeight * (if (compact) 0.32f else 0.35f)
@@ -365,11 +375,46 @@ internal fun resolveFullscreenPortraitLayoutSpec(
         artworkSizeDp = artworkSizeDp,
         topSpacerDp = topSpacerDp,
         identityGapDp = identityGapDp,
+        identityAndPillsMinHeightDp = identityAndPillsMinHeightDp,
         pillsGapDp = pillsGapDp,
         controlsGapDp = controlsGapDp,
         transportPlaySizeDp = transportPlaySizeDp,
         transportSkipSizeDp = transportSkipSizeDp,
         radioTileMinHeightDp = radioTileMinHeightDp,
         actionButtonCompact = actionButtonCompact
+    )
+}
+
+/**
+ * Computes responsive 50/50 wide-landscape layout dimensions with a large dedicated hero artwork
+ * half on the left and a top-anchored controls/identity/lyrics half on the right.
+ */
+internal fun resolveFullscreenLandscapeLayoutSpec(
+    availableWidthDp: Float,
+    availableHeightDp: Float
+): FullscreenLandscapeLayoutSpec {
+    val safeWidth = availableWidthDp.coerceAtLeast(480f)
+    val safeHeight = availableHeightDp.coerceAtLeast(240f)
+    val compactHeight = safeHeight < 420f
+    val horizontalPaddingDp = 24f
+    val verticalPaddingDp = if (compactHeight) 8f else 14f
+    val columnGapDp = 24f
+
+    val halfWidthDp = (safeWidth - (horizontalPaddingDp * 2f) - columnGapDp) * 0.5f
+    val usableHeightDp = (safeHeight - (verticalPaddingDp * 2f)).coerceAtLeast(180f)
+    val artworkSizeDp = minOf(halfWidthDp * 0.88f, usableHeightDp * 0.86f).coerceIn(120f, 340f)
+
+    return FullscreenLandscapeLayoutSpec(
+        compactHeight = compactHeight,
+        artworkSizeDp = artworkSizeDp,
+        identityAndPillsMinHeightDp = if (compactHeight) 96f else 118f,
+        pillsGapDp = if (compactHeight) 6f else 8f,
+        controlsGapDp = if (compactHeight) 8f else 12f,
+        transportPlaySizeDp = if (compactHeight) 56f else 68f,
+        transportSkipSizeDp = if (compactHeight) 44f else 54f,
+        radioTileMinHeightDp = if (compactHeight) 46f else 54f,
+        horizontalPaddingDp = horizontalPaddingDp,
+        verticalPaddingDp = verticalPaddingDp,
+        columnGapDp = columnGapDp
     )
 }
