@@ -23,6 +23,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -92,7 +93,9 @@ fun StationLogoBadge(
     fallbackBackground: Color = MaterialTheme.colorScheme.surface,
     fallbackTextColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     fallbackFontSize: TextUnit = 11.sp,
-    shape: Shape = RoundedCornerShape(cornerRadius)
+    shape: Shape = RoundedCornerShape(cornerRadius),
+    colorFilter: ColorFilter? = null,
+    onImageState: ((AsyncImagePainter.State) -> Unit)? = null
 ) {
     val context = LocalContext.current
     val trimmedUrl = iconUrl.trim()
@@ -141,7 +144,11 @@ fun StationLogoBadge(
                 imageLoader = imageLoader,
                 contentDescription = null,
                 contentScale = if (fullBleed) ContentScale.Crop else ContentScale.Fit,
-                onState = { imageState = it },
+                colorFilter = colorFilter,
+                onState = { state ->
+                    imageState = state
+                    onImageState?.invoke(state)
+                },
                 modifier = if (innerPadding > 0.dp && !fullBleed) {
                     Modifier
                         .fillMaxSize()

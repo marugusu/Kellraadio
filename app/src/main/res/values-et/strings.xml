@@ -210,7 +210,7 @@
     <!-- Recordings -->
     <string name="history_subtab_songs">Laulude ajalugu</string>
     <string name="history_subtab_recordings">Salvestised</string>
-    <string name="action_record">Salvesta</string>
+    <string name="action_record">Lindista</string>
     <string name="action_recording">Salvestab</string>
     <string name="recording_toast_saved">Salvestis salvestatud: %1$s</string>
     <string name="recording_toast_deleted">Salvestis kustutatud!</string>

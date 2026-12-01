@@ -255,6 +255,13 @@ fun FullscreenPlayerScreen(
     val isTrack = visibility.contentKind == FullscreenContentKind.TRACK
     val effectiveInfo = if (isTrack) mediaState.info else SongAdditionalInfo()
     val effectiveCoverArtUrl = effectiveInfo.coverArtUrl?.takeIf { it.isNotBlank() }
+    val hasMetadataPills = remember(effectiveInfo, isTrack, mediaState.isFetchingInfo) {
+        hasFullscreenMetadataPills(
+            info = effectiveInfo,
+            isTrack = isTrack,
+            isFetchingInfo = mediaState.isFetchingInfo
+        )
+    }
     val identity = remember(mediaState, visibility.contentKind, liveBroadcastLabel) {
         resolveFullscreenIdentityDisplay(mediaState, visibility.contentKind, liveBroadcastLabel)
     }
@@ -269,6 +276,11 @@ fun FullscreenPlayerScreen(
     }
     var showArtworkLightbox by remember { mutableStateOf(false) }
     val isCoverArtLoaded = effectiveCoverArtUrl != null && imageState is AsyncImagePainter.State.Success
+    LaunchedEffect(isCoverArtLoaded) {
+        if (!isCoverArtLoaded) {
+            showArtworkLightbox = false
+        }
+    }
 
     Box(
         modifier = modifier
@@ -369,7 +381,11 @@ fun FullscreenPlayerScreen(
                                 isCoverArtLoaded = isCoverArtLoaded,
                                 isSubdued = isSubdued,
                                 onImageState = { imageState = it },
-                                onArtworkClick = { showArtworkLightbox = true }
+                                onArtworkClick = if (isCoverArtLoaded) {
+                                    { showArtworkLightbox = true }
+                                } else {
+                                    null
+                                }
                             )
 
                             Spacer(modifier = Modifier.height(if (isCompactLandscapeHeight) 10.dp else 14.dp))
@@ -389,15 +405,18 @@ fun FullscreenPlayerScreen(
                                 )
                             }
 
-                            Spacer(modifier = Modifier.height(if (isCompactLandscapeHeight) 6.dp else 10.dp))
+                            if (hasMetadataPills) {
+                                Spacer(modifier = Modifier.height(if (isCompactLandscapeHeight) 6.dp else 10.dp))
 
-                            MetadataAndSourcePills(
-                                info = effectiveInfo,
-                                stationName = mediaState.stationName,
-                                bitrate = mediaState.bitrate,
-                                centered = true,
-                                isSearchingInfo = isTrack && mediaState.isFetchingInfo
-                            )
+                                MetadataAndSourcePills(
+                                    info = effectiveInfo,
+                                    stationName = mediaState.stationName,
+                                    bitrate = mediaState.bitrate,
+                                    centered = true,
+                                    isSearchingInfo = isTrack && mediaState.isFetchingInfo,
+                                    showSourcePill = false
+                                )
+                            }
                         }
 
                         Column(
@@ -485,14 +504,16 @@ fun FullscreenPlayerScreen(
                         containerMaxHeight,
                         playbackState.seekState != null,
                         !identity.album.isNullOrBlank(),
-                        playbackState.radioControls != null
+                        playbackState.radioControls != null,
+                        hasMetadataPills
                     ) {
                         resolveFullscreenPortraitLayoutSpec(
                             availableWidthDp = containerMaxWidth.value,
                             availableHeightDp = containerMaxHeight.value,
                             hasSeekBar = playbackState.seekState != null,
                             hasAlbum = !identity.album.isNullOrBlank(),
-                            hasRadioControls = playbackState.radioControls != null
+                            hasRadioControls = playbackState.radioControls != null,
+                            hasMetadataPills = hasMetadataPills
                         )
                     }
 
@@ -532,7 +553,11 @@ fun FullscreenPlayerScreen(
                                 isCoverArtLoaded = isCoverArtLoaded,
                                 isSubdued = isSubdued,
                                 onImageState = { imageState = it },
-                                onArtworkClick = { showArtworkLightbox = true }
+                                onArtworkClick = if (isCoverArtLoaded) {
+                                    { showArtworkLightbox = true }
+                                } else {
+                                    null
+                                }
                             )
 
                             Spacer(modifier = Modifier.height(portraitSpec.identityGapDp.dp))
@@ -552,15 +577,18 @@ fun FullscreenPlayerScreen(
                                 )
                             }
 
-                            Spacer(modifier = Modifier.height(portraitSpec.pillsGapDp.dp))
+                            if (hasMetadataPills) {
+                                Spacer(modifier = Modifier.height(portraitSpec.pillsGapDp.dp))
 
-                            MetadataAndSourcePills(
-                                info = effectiveInfo,
-                                stationName = mediaState.stationName,
-                                bitrate = mediaState.bitrate,
-                                centered = true,
-                                isSearchingInfo = isTrack && mediaState.isFetchingInfo
-                            )
+                                MetadataAndSourcePills(
+                                    info = effectiveInfo,
+                                    stationName = mediaState.stationName,
+                                    bitrate = mediaState.bitrate,
+                                    centered = true,
+                                    isSearchingInfo = isTrack && mediaState.isFetchingInfo,
+                                    showSourcePill = false
+                                )
+                            }
 
                             Spacer(modifier = Modifier.height(portraitSpec.controlsGapDp.dp))
 
@@ -644,9 +672,9 @@ fun FullscreenPlayerScreen(
         }
     }
 
-    if (showArtworkLightbox) {
+    if (showArtworkLightbox && isCoverArtLoaded) {
         ArtworkLightboxDialog(
-            coverArtUrl = if (isCoverArtLoaded) effectiveCoverArtUrl else null,
+            coverArtUrl = effectiveCoverArtUrl,
             title = identity.primaryTitle,
             artist = identity.subtitle,
             stationName = mediaState.stationName,
@@ -797,7 +825,7 @@ private fun HeroCenterpieceCard(
     isCoverArtLoaded: Boolean,
     isSubdued: Boolean,
     onImageState: (AsyncImagePainter.State) -> Unit,
-    onArtworkClick: () -> Unit
+    onArtworkClick: (() -> Unit)?
 ) {
     val targetGlowColor = if (isCoverArtLoaded) MaterialTheme.colorScheme.primary else stationColor
     val animatedGlowColor by animateColorAsState(

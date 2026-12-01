@@ -220,9 +220,41 @@ class FullscreenPlayerContractTest {
             artist = "Otseeeter"
         )
         val liveIdentity = resolveFullscreenIdentityDisplay(emptyLive, FullscreenContentKind.BROADCAST, "Otseeeter")
-        assertEquals("Vikerraadio", liveIdentity.primaryTitle)
+        assertEquals("Otseeeter", liveIdentity.primaryTitle)
         assertEquals("", liveIdentity.subtitle)
         assertNull(liveIdentity.album)
+    }
+
+    @Test
+    fun `hasFullscreenMetadataPills ignores source info and checks track pills or search`() {
+        assertFalse(
+            hasFullscreenMetadataPills(
+                info = SongAdditionalInfo(),
+                isTrack = false,
+                isFetchingInfo = true
+            )
+        )
+        assertTrue(
+            hasFullscreenMetadataPills(
+                info = SongAdditionalInfo(),
+                isTrack = true,
+                isFetchingInfo = true
+            )
+        )
+        assertTrue(
+            hasFullscreenMetadataPills(
+                info = SongAdditionalInfo(year = "2012"),
+                isTrack = true,
+                isFetchingInfo = false
+            )
+        )
+        assertFalse(
+            hasFullscreenMetadataPills(
+                info = SongAdditionalInfo(),
+                isTrack = true,
+                isFetchingInfo = false
+            )
+        )
     }
 
     @Test

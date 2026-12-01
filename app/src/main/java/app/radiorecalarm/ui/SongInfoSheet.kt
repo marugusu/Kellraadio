@@ -688,8 +688,14 @@ internal fun HeroArtworkCard(
         ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(saturation) })
     }
     val shape = RoundedCornerShape(cornerRadius)
-    val clickModifier = if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier
+    val clickModifier = if (onClick != null && isImageLoaded) Modifier.clickable(onClick = onClick) else Modifier
     val currentCoverKey = coverArtUrl.orEmpty()
+    var stationLogoState by remember(stationIconUrl) {
+        mutableStateOf<AsyncImagePainter.State>(AsyncImagePainter.State.Empty)
+    }
+    val isStationLogoLoaded = stationIconUrl.isNotBlank() &&
+        stationLogoState is AsyncImagePainter.State.Success
+    val showCardChrome = isImageLoaded || !isStationLogoLoaded
 
     Box(
         modifier = Modifier
@@ -699,10 +705,23 @@ internal fun HeroArtworkCard(
                 scaleY = cardScale
                 alpha = cardAlpha
             }
-            .shadow(elevation = if (isSubdued) 10.dp else 18.dp, shape = shape)
+            .then(
+                if (showCardChrome) {
+                    Modifier.shadow(elevation = if (isSubdued) 10.dp else 18.dp, shape = shape)
+                } else {
+                    Modifier
+                }
+            )
             .clip(shape)
-            .background(if (isImageLoaded) MaterialTheme.colorScheme.surfaceVariant else animatedStationColor)
-            .border(1.dp, Color.White.copy(alpha = if (isSubdued) 0.10f else 0.16f), shape)
+            .then(
+                if (showCardChrome) {
+                    Modifier
+                        .background(if (isImageLoaded) MaterialTheme.colorScheme.surfaceVariant else animatedStationColor)
+                        .border(1.dp, Color.White.copy(alpha = if (isSubdued) 0.10f else 0.16f), shape)
+                } else {
+                    Modifier
+                }
+            )
             .then(clickModifier),
         contentAlignment = Alignment.Center
     ) {
@@ -720,13 +739,19 @@ internal fun HeroArtworkCard(
                 StationLogoBadge(
                     stationName = visual.stationName,
                     iconUrl = visual.stationIconUrl,
-                    innerPadding = 18.dp,
+                    innerPadding = 0.dp,
                     cornerRadius = cornerRadius,
                     borderWidth = 0.dp,
                     borderColor = Color.Transparent,
                     fallbackBackground = animatedStationColor,
                     fallbackTextColor = Color.White.copy(alpha = 0.35f),
                     fallbackFontSize = 38.sp,
+                    colorFilter = colorFilter,
+                    onImageState = { state ->
+                        if (visual.stationIconUrl == stationIconUrl) {
+                            stationLogoState = state
+                        }
+                    },
                     modifier = Modifier.fillMaxSize()
                 )
 
@@ -750,7 +775,7 @@ internal fun HeroArtworkCard(
             }
         }
 
-        if (scrimAlpha > 0.005f) {
+        if (scrimAlpha > 0.005f && showCardChrome) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -758,7 +783,7 @@ internal fun HeroArtworkCard(
             )
         }
 
-        if (onClick != null && (isImageLoaded || coverArtUrl.isNullOrBlank())) {
+        if (onClick != null && isImageLoaded) {
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
@@ -837,10 +862,13 @@ internal fun MetadataAndSourcePills(
     stationName: String,
     bitrate: String,
     centered: Boolean,
-    isSearchingInfo: Boolean = false
+    isSearchingInfo: Boolean = false,
+    showSourcePill: Boolean = true
 ) {
     val metaPills = remember(info) { buildTrackMetadataPills(info) }
-    val sourceLabel = remember(stationName, bitrate) { formatSourceLabel(stationName, bitrate) }
+    val sourceLabel = remember(stationName, bitrate, showSourcePill) {
+        if (showSourcePill) formatSourceLabel(stationName, bitrate) else null
+    }
     val showSearchingPill = isSearchingInfo && metaPills.isEmpty()
     if (metaPills.isEmpty() && sourceLabel == null && !showSearchingPill) return
 

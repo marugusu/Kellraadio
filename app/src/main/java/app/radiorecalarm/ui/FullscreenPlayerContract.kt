@@ -270,6 +270,12 @@ internal fun resolveFullscreenActionVisibility(
     )
 }
 
+internal fun hasFullscreenMetadataPills(
+    info: SongAdditionalInfo,
+    isTrack: Boolean,
+    isFetchingInfo: Boolean
+): Boolean = buildTrackMetadataPills(info).isNotEmpty() || (isTrack && isFetchingInfo)
+
 internal fun resolveFullscreenIdentityDisplay(
     mediaState: FullscreenPlayerMediaState,
     contentKind: FullscreenContentKind,
@@ -293,10 +299,12 @@ internal fun resolveFullscreenIdentityDisplay(
     val titleIsMeaningful = cleanTitle.isNotEmpty() &&
         !isGenericLivePlaceholder(cleanTitle, liveBroadcastLabel) &&
         !cleanTitle.equals(cleanStation, ignoreCase = true)
+    val cleanLiveLabel = liveBroadcastLabel.trim()
 
     val primaryTitle = when {
         titleIsMeaningful -> cleanTitle
         artistIsMeaningful -> cleanArtist
+        cleanLiveLabel.isNotEmpty() -> cleanLiveLabel
         cleanStation.isNotEmpty() -> cleanStation
         else -> cleanTitle
     }
@@ -318,7 +326,8 @@ internal fun resolveFullscreenPortraitLayoutSpec(
     availableHeightDp: Float,
     hasSeekBar: Boolean,
     hasAlbum: Boolean,
-    hasRadioControls: Boolean
+    hasRadioControls: Boolean,
+    hasMetadataPills: Boolean = true
 ): FullscreenPortraitLayoutSpec {
     val safeWidth = availableWidthDp.coerceAtLeast(240f)
     val safeHeight = availableHeightDp.coerceAtLeast(320f)
@@ -326,7 +335,7 @@ internal fun resolveFullscreenPortraitLayoutSpec(
 
     val topSpacerDp = if (compact) 4f else 8f
     val identityGapDp = if (compact) 10f else 14f
-    val pillsGapDp = if (compact) 6f else 10f
+    val pillsGapDp = if (hasMetadataPills) (if (compact) 6f else 10f) else 0f
     val controlsGapDp = if (compact) 10f else 14f
     val transportPlaySizeDp = if (compact) 60f else 72f
     val transportSkipSizeDp = if (compact) 48f else 56f
@@ -338,7 +347,7 @@ internal fun resolveFullscreenPortraitLayoutSpec(
     } else {
         if (compact) 56f else 66f
     }
-    val pillsHeight = if (compact) 32f else 36f
+    val pillsHeight = if (hasMetadataPills) (if (compact) 32f else 36f) else 0f
     val seekHeight = if (hasSeekBar) (if (compact) 54f else 62f) + controlsGapDp else 0f
     val radioHeight = if (hasRadioControls) radioTileMinHeightDp + controlsGapDp else 0f
     val actionHeight = if (actionButtonCompact) 48f else 54f
