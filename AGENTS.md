@@ -105,6 +105,24 @@ Täiendavad reeglid:
 
 ---
 
+## Agent skills
+
+### Issue tracker
+
+Local markdown issues under `.scratch/<feature-slug>/issues/`. See [docs/agents/issue-tracker.md](file:///c:/Users/margusra/AndroidStudioProjects/Kellraadio/docs/agents/issue-tracker.md).
+
+* **Kohustuslik sulgemisreegel**: kui teostad pileti või vertikaalse viilu kaustast `.scratch/<feature-slug>/issues/<NN>-<slug>.md`, siis pärast muudatuste verifitseerimist märgi piletifailis täidetud kriteeriumid (`- [x]`) ja uuenda päises `**Status:** completed` (vastavalt [docs/agents/issue-tracker.md](file:///c:/Users/margusra/AndroidStudioProjects/Kellraadio/docs/agents/issue-tracker.md) juhendile).
+
+### Triage labels
+
+Default canonical triage labels (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`). See [docs/agents/triage-labels.md](file:///c:/Users/margusra/AndroidStudioProjects/Kellraadio/docs/agents/triage-labels.md).
+
+### Domain docs
+
+Single-context (`GLOSSARY.md` + `docs/adr/` at repo root). See [docs/agents/domain.md](file:///c:/Users/margusra/AndroidStudioProjects/Kellraadio/docs/agents/domain.md).
+
+---
+
 ## ⚡ 4. KIIRKÄSUD (CHEATSHEET)
 
 ```bash
