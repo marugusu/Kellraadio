@@ -214,6 +214,7 @@ internal data class FullscreenPortraitLayoutSpec(
 
 internal data class FullscreenLandscapeLayoutSpec(
     val compactHeight: Boolean,
+    val showFullWidthTopBar: Boolean,
     val artworkSizeDp: Float,
     val identityAndPillsMinHeightDp: Float,
     val pillsGapDp: Float,
@@ -386,33 +387,58 @@ internal fun resolveFullscreenPortraitLayoutSpec(
 }
 
 /**
+ * Determines whether wide landscape uses the full-width top bar (tablets and TVs >= 480dp)
+ * or reclaims that vertical space via a compact corner dismiss + right-column station header
+ * (phone landscape < 480dp).
+ */
+internal fun shouldUseFullWidthLandscapeTopBar(screenHeightDp: Int): Boolean =
+    screenHeightDp >= AppConfig.UI.Layout.HEIGHT_THRESHOLD_LARGE_LANDSCAPE_DP
+
+internal fun formatCompactLandscapeStationHeader(
+    stationName: String,
+    bitrate: String,
+    playbackStatus: String
+): String {
+    val cleanStation = stationName.trim()
+    val cleanSubtitle = formatFullscreenTopBarSubtitle(bitrate = bitrate, playbackStatus = playbackStatus)
+    return when {
+        cleanStation.isNotEmpty() && cleanSubtitle.isNotEmpty() -> "$cleanStation • $cleanSubtitle"
+        cleanStation.isNotEmpty() -> cleanStation
+        else -> cleanSubtitle
+    }
+}
+
+/**
  * Computes responsive 50/50 wide-landscape layout dimensions with a large dedicated hero artwork
  * half on the left and a top-anchored controls/identity/lyrics half on the right.
  */
 internal fun resolveFullscreenLandscapeLayoutSpec(
     availableWidthDp: Float,
-    availableHeightDp: Float
+    availableHeightDp: Float,
+    showFullWidthTopBar: Boolean = availableHeightDp >= AppConfig.UI.Layout.HEIGHT_THRESHOLD_LARGE_LANDSCAPE_DP
 ): FullscreenLandscapeLayoutSpec {
     val safeWidth = availableWidthDp.coerceAtLeast(480f)
     val safeHeight = availableHeightDp.coerceAtLeast(240f)
-    val compactHeight = safeHeight < 420f
+    val compactHeight = !showFullWidthTopBar
     val horizontalPaddingDp = 24f
     val verticalPaddingDp = if (compactHeight) 8f else 14f
     val columnGapDp = 24f
 
     val halfWidthDp = (safeWidth - (horizontalPaddingDp * 2f) - columnGapDp) * 0.5f
     val usableHeightDp = (safeHeight - (verticalPaddingDp * 2f)).coerceAtLeast(180f)
-    val artworkSizeDp = minOf(halfWidthDp * 0.88f, usableHeightDp * 0.86f).coerceIn(120f, 340f)
+    val heightScale = if (compactHeight) 0.88f else 0.86f
+    val artworkSizeDp = minOf(halfWidthDp * 0.88f, usableHeightDp * heightScale).coerceIn(120f, 480f)
 
     return FullscreenLandscapeLayoutSpec(
         compactHeight = compactHeight,
+        showFullWidthTopBar = showFullWidthTopBar,
         artworkSizeDp = artworkSizeDp,
-        identityAndPillsMinHeightDp = if (compactHeight) 96f else 118f,
-        pillsGapDp = if (compactHeight) 6f else 8f,
-        controlsGapDp = if (compactHeight) 8f else 12f,
-        transportPlaySizeDp = if (compactHeight) 56f else 68f,
+        identityAndPillsMinHeightDp = if (compactHeight) 94f else 118f,
+        pillsGapDp = if (compactHeight) 4f else 8f,
+        controlsGapDp = if (compactHeight) 6f else 12f,
+        transportPlaySizeDp = if (compactHeight) 54f else 68f,
         transportSkipSizeDp = if (compactHeight) 44f else 54f,
-        radioTileMinHeightDp = if (compactHeight) 46f else 54f,
+        radioTileMinHeightDp = if (compactHeight) 44f else 54f,
         horizontalPaddingDp = horizontalPaddingDp,
         verticalPaddingDp = verticalPaddingDp,
         columnGapDp = columnGapDp
