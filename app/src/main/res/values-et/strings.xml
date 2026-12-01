@@ -365,4 +365,11 @@
     <string name="station_editor_test_error">Striimi ei õnnestunud esitada</string>
     <string name="station_editor_country_unspecified">Määramata</string>
     <string name="station_editor_subgroup_hint">Valikuline (nt ERR, Rock, Uudised)</string>
+
+    <!-- Täisekraanmängija -->
+    <string name="cd_previous_station">Eelmine jaam</string>
+    <string name="cd_next_station">Järgmine jaam</string>
+    <string name="player_favorite_short">Lemmik</string>
+    <string name="player_sleep_short">Unetaimer</string>
+    <string name="player_alarm_short">Äratus</string>
 </resources>

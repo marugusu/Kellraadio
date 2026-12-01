@@ -365,4 +365,11 @@
     <string name="station_editor_test_error">이 스트림을 재생할 수 없습니다</string>
     <string name="station_editor_country_unspecified">지정 안 함</string>
     <string name="station_editor_subgroup_hint">선택 사항 (예: Pop, Rock, News)</string>
+
+    <!-- 전체 화면 플레이어 -->
+    <string name="cd_previous_station">이전 방송국</string>
+    <string name="cd_next_station">다음 방송국</string>
+    <string name="player_favorite_short">즐겨찾기</string>
+    <string name="player_sleep_short">취침 예약</string>
+    <string name="player_alarm_short">알람</string>
 </resources>

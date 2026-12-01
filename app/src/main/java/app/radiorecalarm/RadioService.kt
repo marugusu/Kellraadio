@@ -344,12 +344,11 @@ class RadioService : Service() {
     }
 
     private fun changeStation(offset: Int) {
-        isChangingStation = true
-        
         currentCategory = prefs.getString("last_category", currentCategory) ?: currentCategory
         val hideCuratedStations = prefs.getBoolean("hide_remote_stations", false)
         val selectedSubCategories = prefs.getStringSet("last_sub_categories", emptySet()) ?: emptySet()
-        
+        val lastSelectedId = prefs.getInt("last_selected_id", -1)
+
         val allStations = if (cachedStations.isNotEmpty()) {
             cachedStations
         } else {
@@ -362,26 +361,23 @@ class RadioService : Service() {
                 }
             }
         }
-        val visibleStations = StationListFilter.visibleStations(allStations, hideCuratedStations)
-        if (visibleStations.isEmpty()) return
-
-        val navigationList = StationListFilter.filterAndSortStations(
-            stations = visibleStations,
-            category = currentCategory,
-            subCategories = selectedSubCategories
-        )
-
-        val finalNavList = if (navigationList.isEmpty() || navigationList.none { it.name == currentStationName }) {
-            visibleStations
+        val activeStationId = if (currentStreamUrl.isBlank() || currentStationName == "Radio") {
+            lastSelectedId
         } else {
-            navigationList
+            -1
         }
+        val nextStation = StationNavigationPolicy.resolveAdjacentStation(
+            allStations = allStations,
+            hideCuratedStations = hideCuratedStations,
+            selectedCategory = currentCategory,
+            selectedSubCategories = selectedSubCategories,
+            currentStationId = activeStationId,
+            currentStationName = currentStationName,
+            currentStreamUrl = currentStreamUrl,
+            offset = offset
+        ) ?: return
 
-        val currentIndex = finalNavList.indexOfFirst { it.name == currentStationName }
-        val baseIndex = if (currentIndex == -1) 0 else currentIndex
-        val nextIndex = (baseIndex + offset + finalNavList.size) % finalNavList.size
-        val nextStation = finalNavList[nextIndex]
-
+        isChangingStation = true
         LocalBroadcastManager.getInstance(applicationContext).sendBroadcast(
             Intent(ACTION_STATION_SELECTED_BY_SERVICE).apply {
                 putExtra("STATION_ID", nextStation.id)

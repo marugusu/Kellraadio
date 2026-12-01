@@ -1,5 +1,6 @@
 package app.radiorecalarm.ui
 
+import app.radiorecalarm.RadioStation
 import app.radiorecalarm.SongAdditionalInfo
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -68,6 +69,113 @@ class SongInfoFormattingTest {
             "Raadio Elmar",
             buildTeaserSecondaryText(null, "Curly Strings", "Kauges külas", "Raadio Elmar")
         )
+    }
+
+    @Test
+    fun teaserFallbackTexts_handleTrackBroadcastLiveAndPausedWithoutExternalInfo() {
+        // Track without external info
+        assertEquals(
+            "Curly Strings – Kauges külas",
+            buildTeaserPrimaryText(
+                info = null,
+                artist = "Curly Strings",
+                title = "Kauges külas",
+                stationName = "Raadio Elmar"
+            )
+        )
+        assertEquals(
+            "Raadio Elmar • Mängib",
+            buildTeaserSecondaryText(
+                info = null,
+                artist = "Curly Strings",
+                title = "Kauges külas",
+                stationName = "Raadio Elmar",
+                playbackStatus = "Mängib"
+            )
+        )
+
+        // Single-part broadcast (artist = show title, title = stationName)
+        assertEquals(
+            "Aktuaalne kaamera",
+            buildTeaserPrimaryText(
+                info = null,
+                artist = "Aktuaalne kaamera",
+                title = "Vikerraadio",
+                stationName = "Vikerraadio"
+            )
+        )
+
+        // Two-part broadcast
+        assertEquals(
+            "Stuudios on peaminister – Mirko Ojakivi, Arp Müller",
+            buildTeaserPrimaryText(
+                info = null,
+                artist = "Stuudios on peaminister",
+                title = "Mirko Ojakivi, Arp Müller",
+                stationName = "Vikerraadio"
+            )
+        )
+
+        // Generic live stream placeholder falls back to station name
+        assertEquals(
+            "Vikerraadio",
+            buildTeaserPrimaryText(
+                info = null,
+                artist = "Otseeeter",
+                title = "Vikerraadio",
+                stationName = "Vikerraadio",
+                liveBroadcastLabel = "Otseeeter"
+            )
+        )
+
+        // Paused station with empty metadata and empty SongAdditionalInfo
+        assertEquals(
+            "Rock FM",
+            buildTeaserPrimaryText(
+                info = SongAdditionalInfo(),
+                artist = "",
+                title = "",
+                stationName = "Rock FM"
+            )
+        )
+        assertEquals(
+            "Rock FM • Peatatud",
+            buildTeaserSecondaryText(
+                info = SongAdditionalInfo(),
+                artist = "",
+                title = "",
+                stationName = "Rock FM",
+                playbackStatus = "Peatatud"
+            )
+        )
+    }
+
+    @Test
+    fun statusHelpers_formatAndResolvePlaybackStatusDeterministically() {
+        assertEquals("Vikerraadio • Mängib", formatStationStatusLabel("Vikerraadio", "Mängib"))
+        assertEquals("Vikerraadio", formatStationStatusLabel("Vikerraadio", "  "))
+        assertEquals("Peatatud", formatStationStatusLabel("", "Peatatud"))
+        assertNull(formatStationStatusLabel(" ", " "))
+
+        assertEquals(
+            "Laen...",
+            resolveEffectivePlaybackStatus("Laen...", isPlaying = true, playingLabel = "Mängib", stoppedLabel = "Peatatud")
+        )
+        assertEquals(
+            "Mängib",
+            resolveEffectivePlaybackStatus("", isPlaying = true, playingLabel = "Mängib", stoppedLabel = "Peatatud")
+        )
+        assertEquals(
+            "Peatatud",
+            resolveEffectivePlaybackStatus("  ", isPlaying = false, playingLabel = "Mängib", stoppedLabel = "Peatatud")
+        )
+
+        val sampleStation = RadioStation(id = 1, name = "Vikerraadio", url = "https://example.com")
+        assertEquals(false, hasSelectedOrActiveStation(null, ""))
+        assertEquals(false, hasSelectedOrActiveStation(null, "   "))
+        assertEquals(true, hasSelectedOrActiveStation(sampleStation, ""))
+        assertEquals(true, hasSelectedOrActiveStation(null, "Vikerraadio"))
+        assertEquals(true, hasSelectedOrActiveStation(sampleStation, "Vikerraadio"))
     }
 
     @Test

@@ -1,5 +1,6 @@
 package app.radiorecalarm.ui
 
+import app.radiorecalarm.RadioStation
 import app.radiorecalarm.SongAdditionalInfo
 import java.util.Locale
 
@@ -42,25 +43,92 @@ internal fun formatSourceLabel(stationName: String, bitrate: String): String? {
     }
 }
 
+private val DEFAULT_LIVE_PLACEHOLDERS = setOf(
+    "otseeeter",
+    "live stream",
+    "live broadcast",
+    "otse",
+    "otšõ",
+    "생방송"
+)
+
+internal fun isGenericLivePlaceholder(value: String, liveBroadcastLabel: String): Boolean {
+    val normalized = value.trim().lowercase(Locale.ROOT)
+    if (normalized.isEmpty()) return true
+    if (normalized in DEFAULT_LIVE_PLACEHOLDERS) return true
+    val normalizedLabel = liveBroadcastLabel.trim().lowercase(Locale.ROOT)
+    return normalizedLabel.isNotEmpty() && normalized == normalizedLabel
+}
+
+internal fun hasSelectedOrActiveStation(
+    selectedStation: RadioStation?,
+    activeStationName: String
+): Boolean = selectedStation != null || activeStationName.isNotBlank()
+
+internal fun formatStationStatusLabel(
+    stationName: String,
+    playbackStatus: String
+): String? {
+    val cleanStation = stationName.trim()
+    val cleanStatus = playbackStatus.trim()
+    return when {
+        cleanStation.isNotEmpty() && cleanStatus.isNotEmpty() -> "$cleanStation • $cleanStatus"
+        cleanStation.isNotEmpty() -> cleanStation
+        cleanStatus.isNotEmpty() -> cleanStatus
+        else -> null
+    }
+}
+
+internal fun resolveEffectivePlaybackStatus(
+    playerStatus: String,
+    isPlaying: Boolean,
+    playingLabel: String,
+    stoppedLabel: String
+): String {
+    val cleanStatus = playerStatus.trim()
+    if (cleanStatus.isNotEmpty()) return cleanStatus
+    return if (isPlaying) playingLabel.trim() else stoppedLabel.trim()
+}
+
 internal fun buildTeaserPrimaryText(
     info: SongAdditionalInfo?,
     artist: String,
-    title: String
+    title: String,
+    stationName: String = "",
+    liveBroadcastLabel: String = ""
 ): String {
     val album = info?.album?.trim().orEmpty()
     if (album.isNotEmpty()) return album
+
     val cleanArtist = artist.trim()
     val cleanTitle = title.trim()
-    return listOf(cleanArtist, cleanTitle)
-        .filter { it.isNotEmpty() }
-        .joinToString(" – ")
+    val cleanStation = stationName.trim()
+
+    val artistIsStation = cleanStation.isNotEmpty() && cleanArtist.equals(cleanStation, ignoreCase = true)
+    val titleIsStation = cleanStation.isNotEmpty() && cleanTitle.equals(cleanStation, ignoreCase = true)
+
+    val effectiveArtist = cleanArtist.takeUnless {
+        artistIsStation || isGenericLivePlaceholder(it, liveBroadcastLabel)
+    }
+    val effectiveTitle = cleanTitle.takeUnless {
+        titleIsStation || isGenericLivePlaceholder(it, liveBroadcastLabel)
+    }
+
+    return when {
+        effectiveArtist != null && effectiveTitle != null -> "$effectiveArtist – $effectiveTitle"
+        effectiveArtist != null -> effectiveArtist
+        effectiveTitle != null -> effectiveTitle
+        cleanStation.isNotEmpty() -> cleanStation
+        else -> ""
+    }
 }
 
 internal fun buildTeaserSecondaryText(
     info: SongAdditionalInfo?,
     artist: String,
     title: String,
-    stationName: String
+    stationName: String,
+    playbackStatus: String = ""
 ): String? {
     if (info != null) {
         val parts = buildList {
@@ -77,7 +145,7 @@ internal fun buildTeaserSecondaryText(
             if (fallbackTrack.isNotEmpty()) return fallbackTrack
         }
     }
-    return stationName.trim().takeIf { it.isNotEmpty() }
+    return formatStationStatusLabel(stationName = stationName, playbackStatus = playbackStatus)
 }
 
 internal fun buildLyricsWebSearchQuery(artist: String, title: String): String {

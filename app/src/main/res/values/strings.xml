@@ -365,4 +365,11 @@
     <string name="station_editor_test_error">Could not play this stream</string>
     <string name="station_editor_country_unspecified">Unspecified</string>
     <string name="station_editor_subgroup_hint">Optional (e.g. ERR, Rock, News)</string>
+
+    <!-- Fullscreen Player -->
+    <string name="cd_previous_station">Previous station</string>
+    <string name="cd_next_station">Next station</string>
+    <string name="player_favorite_short">Favorite</string>
+    <string name="player_sleep_short">Sleep</string>
+    <string name="player_alarm_short">Alarm</string>
 </resources>

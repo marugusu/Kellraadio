@@ -95,9 +95,31 @@ fun shareSongInfo(
     streamUrl: String,
     info: SongAdditionalInfo
 ) {
+    val cleanArtist = artist.trim()
+    val cleanTitle = title.trim()
+    val cleanStation = stationName.trim()
+    val liveBroadcastLabel = context.getString(R.string.live_broadcast)
+
+    val artistIsMeaningful = cleanArtist.isNotEmpty() &&
+        !isGenericLivePlaceholder(cleanArtist, liveBroadcastLabel) &&
+        !cleanArtist.equals(cleanStation, ignoreCase = true)
+    val titleIsMeaningful = cleanTitle.isNotEmpty() &&
+        !isGenericLivePlaceholder(cleanTitle, liveBroadcastLabel) &&
+        !cleanTitle.equals(cleanStation, ignoreCase = true)
+
     val sb = StringBuilder()
-    sb.append("${context.getString(R.string.share_artist)}: $artist\n")
-    sb.append("${context.getString(R.string.share_track)}: $title\n")
+    when {
+        artistIsMeaningful && titleIsMeaningful -> {
+            sb.append("${context.getString(R.string.share_artist)}: $cleanArtist\n")
+            sb.append("${context.getString(R.string.share_track)}: $cleanTitle\n")
+        }
+        titleIsMeaningful -> {
+            sb.append("${context.getString(R.string.share_track)}: $cleanTitle\n")
+        }
+        artistIsMeaningful -> {
+            sb.append("${context.getString(R.string.share_track)}: $cleanArtist\n")
+        }
+    }
 
     if (!info.album.isNullOrEmpty()) {
         val yearSuffix = if (!info.year.isNullOrEmpty()) " (${info.year})" else ""
@@ -109,7 +131,9 @@ fun shareSongInfo(
     }
 
     val bitrateSuffix = if (bitrate.isNotBlank()) " ($bitrate)" else ""
-    sb.append("${context.getString(R.string.share_source)}: $stationName$bitrateSuffix\n")
+    if (cleanStation.isNotEmpty()) {
+        sb.append("${context.getString(R.string.share_source)}: $cleanStation$bitrateSuffix\n")
+    }
 
     if (streamUrl.isNotBlank()) {
         sb.append("${context.getString(R.string.share_listen)}: $streamUrl")
