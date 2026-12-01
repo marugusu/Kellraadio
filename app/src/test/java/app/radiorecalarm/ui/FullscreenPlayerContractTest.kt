@@ -304,29 +304,73 @@ class FullscreenPlayerContractTest {
     }
 
     @Test
-    fun `resolveFullscreenLandscapeLayoutSpec allocates large artwork and fits right controls on phone landscape`() {
+    fun `shouldUseFullWidthLandscapeTopBar switches cleanly at 480dp threshold`() {
+        assertFalse(shouldUseFullWidthLandscapeTopBar(407))
+        assertFalse(shouldUseFullWidthLandscapeTopBar(479))
+        assertTrue(shouldUseFullWidthLandscapeTopBar(480))
+        assertTrue(shouldUseFullWidthLandscapeTopBar(540))
+        assertTrue(shouldUseFullWidthLandscapeTopBar(800))
+    }
+
+    @Test
+    fun `formatCompactLandscapeStationHeader joins station, status, and bitrate`() {
+        assertEquals(
+            "Rock FM • Playing • 320 kbps",
+            formatCompactLandscapeStationHeader("Rock FM", "320 kbps", "Playing")
+        )
+        assertEquals(
+            "Vikerraadio • Peatatud",
+            formatCompactLandscapeStationHeader("Vikerraadio", "", "Peatatud")
+        )
+        assertEquals(
+            "Klassikaraadio",
+            formatCompactLandscapeStationHeader("Klassikaraadio", "", "")
+        )
+    }
+
+    @Test
+    fun `resolveFullscreenLandscapeLayoutSpec adapts cleanly across phone, TV, and tablet`() {
         val phoneSpec = resolveFullscreenLandscapeLayoutSpec(
-            availableWidthDp = 840f,
-            availableHeightDp = 320f
+            availableWidthDp = 904f,
+            availableHeightDp = 360f,
+            showFullWidthTopBar = false
         )
         assertTrue(phoneSpec.compactHeight)
+        assertFalse(phoneSpec.showFullWidthTopBar)
         assertTrue(
-            "Expected large landscape artwork (${phoneSpec.artworkSizeDp} dp) >= 240 dp",
-            phoneSpec.artworkSizeDp >= 240f
+            "Expected large phone landscape artwork (${phoneSpec.artworkSizeDp} dp) >= 290 dp",
+            phoneSpec.artworkSizeDp >= 290f
         )
-        val rightControlsTotal = phoneSpec.identityAndPillsMinHeightDp +
-            phoneSpec.transportPlaySizeDp + phoneSpec.radioTileMinHeightDp + 42f +
-            (phoneSpec.controlsGapDp * 3f) + (phoneSpec.verticalPaddingDp * 2f)
+        val phoneRightControlsTotal = 26f + phoneSpec.identityAndPillsMinHeightDp +
+            phoneSpec.transportPlaySizeDp + phoneSpec.radioTileMinHeightDp + 44f +
+            (phoneSpec.controlsGapDp * 4f) + (phoneSpec.verticalPaddingDp * 2f)
         assertTrue(
-            "Expected right controls ($rightControlsTotal dp) to fit <= 320 dp",
-            rightControlsTotal <= 320f
+            "Expected phone right controls ($phoneRightControlsTotal dp) to fit <= 360 dp",
+            phoneRightControlsTotal <= 360f
+        )
+
+        val tvSpec = resolveFullscreenLandscapeLayoutSpec(
+            availableWidthDp = 960f,
+            availableHeightDp = 470f,
+            showFullWidthTopBar = true
+        )
+        assertFalse(tvSpec.compactHeight)
+        assertTrue(tvSpec.showFullWidthTopBar)
+        assertTrue(
+            "Expected TV artwork (${tvSpec.artworkSizeDp} dp) >= 360 dp",
+            tvSpec.artworkSizeDp >= 360f
         )
 
         val tabletSpec = resolveFullscreenLandscapeLayoutSpec(
-            availableWidthDp = 1200f,
-            availableHeightDp = 650f
+            availableWidthDp = 1280f,
+            availableHeightDp = 700f,
+            showFullWidthTopBar = true
         )
         assertFalse(tabletSpec.compactHeight)
-        assertTrue(tabletSpec.artworkSizeDp >= 300f)
+        assertTrue(tabletSpec.showFullWidthTopBar)
+        assertTrue(
+            "Expected tablet artwork (${tabletSpec.artworkSizeDp} dp) >= 450 dp",
+            tabletSpec.artworkSizeDp in 450f..480f
+        )
     }
 }

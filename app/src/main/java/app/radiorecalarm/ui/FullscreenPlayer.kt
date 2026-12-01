@@ -23,11 +23,10 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -81,6 +80,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -89,6 +90,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -104,6 +106,7 @@ import androidx.compose.ui.unit.dp
 import app.radiorecalarm.AppConfig
 import app.radiorecalarm.R
 import app.radiorecalarm.SongAdditionalInfo
+import app.radiorecalarm.isTv
 import app.radiorecalarm.ui.theme.KellraadioTheme
 import coil.compose.AsyncImagePainter
 import kotlinx.coroutines.launch
@@ -198,15 +201,19 @@ fun FullscreenPlayerOverlay(
             }
         }
 
+        val overlayContext = LocalContext.current
+        val playFocusRequester = remember { FocusRequester() }
+        LaunchedEffect(Unit) {
+            if (isTv(overlayContext)) {
+                runCatching { playFocusRequester.requestFocus() }
+            }
+        }
+
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer { translationY = dragOffsetY.value }
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = {}
-                )
+                .pointerInput(Unit) { detectTapGestures { } }
         ) {
             FullscreenPlayerScreen(
                 mediaState = mediaState,
@@ -223,7 +230,8 @@ fun FullscreenPlayerOverlay(
                     },
                     onDragStopped = { velocity -> settleOrDismiss(velocity) }
                 ),
-                contentNestedScrollConnection = swipeNestedScrollConnection
+                contentNestedScrollConnection = swipeNestedScrollConnection,
+                playButtonFocusRequester = playFocusRequester
             )
         }
     }
@@ -242,12 +250,15 @@ fun FullscreenPlayerScreen(
     onDismiss: () -> Unit = {},
     modifier: Modifier = Modifier,
     topBarDragModifier: Modifier = Modifier,
-    contentNestedScrollConnection: NestedScrollConnection? = null
+    contentNestedScrollConnection: NestedScrollConnection? = null,
+    playButtonFocusRequester: FocusRequester? = null
 ) {
     val config = LocalConfiguration.current
     val context = LocalContext.current
+    val view = LocalView.current
     val isLandscapeWide = config.orientation == Configuration.ORIENTATION_LANDSCAPE &&
         config.screenWidthDp >= AppConfig.UI.Layout.WIDTH_THRESHOLD_WIDE_SCREEN_DP
+    val useFullWidthTopBar = !isLandscapeWide || shouldUseFullWidthLandscapeTopBar(config.screenHeightDp)
 
     val liveBroadcastLabel = stringResource(R.string.live_broadcast)
     val visibility = remember(mediaState, liveBroadcastLabel) {
@@ -330,32 +341,18 @@ fun FullscreenPlayerScreen(
                 .statusBarsPadding()
                 .navigationBarsPadding()
         ) {
-            FullscreenPlayerTopBar(
-                stationName = mediaState.stationName,
-                bitrate = mediaState.bitrate,
-                playbackStatus = playbackState.playbackStatusLabel,
-                recordingIndicator = playbackState.recordingIndicator,
-                onDismiss = onDismiss,
-                modifier = topBarDragModifier
-            )
-
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(2.dp)
-            ) {
-                androidx.compose.animation.AnimatedVisibility(
-                    visible = isTrack && mediaState.isFetchingInfo,
-                    enter = fadeIn(animationSpec = tween(200)),
-                    exit = fadeOut(animationSpec = tween(250))
-                ) {
-                    LinearProgressIndicator(
-                        modifier = Modifier.fillMaxSize(),
-                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.78f),
-                        trackColor = Color.Transparent
-                    )
-                }
+            if (useFullWidthTopBar) {
+                FullscreenPlayerTopBar(
+                    stationName = mediaState.stationName,
+                    bitrate = mediaState.bitrate,
+                    playbackStatus = playbackState.playbackStatusLabel,
+                    recordingIndicator = playbackState.recordingIndicator,
+                    onDismiss = onDismiss,
+                    modifier = topBarDragModifier
+                )
             }
+
+            FullscreenFetchProgressLine(visible = isTrack && mediaState.isFetchingInfo)
 
             BoxWithConstraints(
                 modifier = Modifier
@@ -371,10 +368,11 @@ fun FullscreenPlayerScreen(
                 }
 
                 if (isLandscapeWide) {
-                    val landscapeSpec = remember(containerMaxWidth, containerMaxHeight) {
+                    val landscapeSpec = remember(containerMaxWidth, containerMaxHeight, useFullWidthTopBar) {
                         resolveFullscreenLandscapeLayoutSpec(
                             availableWidthDp = containerMaxWidth.value,
-                            availableHeightDp = containerMaxHeight.value
+                            availableHeightDp = containerMaxHeight.value,
+                            showFullWidthTopBar = useFullWidthTopBar
                         )
                     }
 
@@ -391,24 +389,48 @@ fun FullscreenPlayerScreen(
                         Box(
                             modifier = Modifier
                                 .weight(0.5f)
-                                .fillMaxHeight(),
-                            contentAlignment = Alignment.Center
+                                .fillMaxHeight()
                         ) {
-                            HeroCenterpieceCard(
-                                coverArtUrl = effectiveCoverArtUrl,
-                                stationName = mediaState.stationName,
-                                stationIconUrl = mediaState.stationIconUrl,
-                                stationColor = stationColor,
-                                artworkSize = landscapeSpec.artworkSizeDp.dp,
-                                isCoverArtLoaded = isCoverArtLoaded,
-                                isSubdued = isSubdued,
-                                onImageState = { imageState = it },
-                                onArtworkClick = if (isCoverArtLoaded) {
-                                    { showArtworkLightbox = true }
-                                } else {
-                                    null
+                            if (!landscapeSpec.showFullWidthTopBar) {
+                                IconButton(
+                                    onClick = {
+                                        view.performHapticTap()
+                                        onDismiss()
+                                    },
+                                    modifier = Modifier
+                                        .align(Alignment.TopStart)
+                                        .then(topBarDragModifier)
+                                        .size(44.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.KeyboardArrowDown,
+                                        contentDescription = stringResource(R.string.action_close),
+                                        tint = MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.size(26.dp)
+                                    )
                                 }
-                            )
+                            }
+
+                            Box(
+                                modifier = Modifier.fillMaxSize(),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                HeroCenterpieceCard(
+                                    coverArtUrl = effectiveCoverArtUrl,
+                                    stationName = mediaState.stationName,
+                                    stationIconUrl = mediaState.stationIconUrl,
+                                    stationColor = stationColor,
+                                    artworkSize = landscapeSpec.artworkSizeDp.dp,
+                                    isCoverArtLoaded = isCoverArtLoaded,
+                                    isSubdued = isSubdued,
+                                    onImageState = { imageState = it },
+                                    onArtworkClick = if (isCoverArtLoaded) {
+                                        { showArtworkLightbox = true }
+                                    } else {
+                                        null
+                                    }
+                                )
+                            }
                         }
 
                         Column(
@@ -423,6 +445,16 @@ fun FullscreenPlayerScreen(
                                 Alignment.Top
                             )
                         ) {
+                            if (!landscapeSpec.showFullWidthTopBar) {
+                                CompactLandscapeStationHeader(
+                                    stationName = mediaState.stationName,
+                                    bitrate = mediaState.bitrate,
+                                    playbackStatus = playbackState.playbackStatusLabel,
+                                    recordingIndicator = playbackState.recordingIndicator,
+                                    modifier = topBarDragModifier
+                                )
+                            }
+
                             FullscreenIdentityAndPillsSlot(
                                 state = identityCrossfadeState,
                                 minHeight = landscapeSpec.identityAndPillsMinHeightDp.dp,
@@ -442,7 +474,8 @@ fun FullscreenPlayerScreen(
                                 playbackState = playbackState,
                                 playbackController = playbackController,
                                 playButtonSize = landscapeSpec.transportPlaySizeDp.dp,
-                                skipButtonSize = landscapeSpec.transportSkipSizeDp.dp
+                                skipButtonSize = landscapeSpec.transportSkipSizeDp.dp,
+                                playButtonFocusRequester = playButtonFocusRequester
                             )
 
                             playbackState.radioControls?.let { radioControls ->
@@ -555,7 +588,8 @@ fun FullscreenPlayerScreen(
                             playbackState = playbackState,
                             playbackController = playbackController,
                             playButtonSize = portraitSpec.transportPlaySizeDp.dp,
-                            skipButtonSize = portraitSpec.transportSkipSizeDp.dp
+                            skipButtonSize = portraitSpec.transportSkipSizeDp.dp,
+                            playButtonFocusRequester = playButtonFocusRequester
                         )
 
                         playbackState.radioControls?.let { radioControls ->
@@ -714,6 +748,72 @@ private fun FullscreenPlayerTopBar(
             } else {
                 Spacer(modifier = Modifier.width(48.dp))
             }
+        }
+    }
+}
+
+@Composable
+private fun FullscreenFetchProgressLine(visible: Boolean) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(2.dp)
+    ) {
+        AnimatedVisibility(
+            visible = visible,
+            enter = fadeIn(animationSpec = tween(200)),
+            exit = fadeOut(animationSpec = tween(250))
+        ) {
+            LinearProgressIndicator(
+                modifier = Modifier.fillMaxSize(),
+                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.78f),
+                trackColor = Color.Transparent
+            )
+        }
+    }
+}
+
+@Composable
+private fun CompactLandscapeStationHeader(
+    stationName: String,
+    bitrate: String,
+    playbackStatus: String,
+    recordingIndicator: FullscreenRecordingIndicatorState?,
+    modifier: Modifier = Modifier
+) {
+    val headerText = remember(stationName, bitrate, playbackStatus) {
+        formatCompactLandscapeStationHeader(
+            stationName = stationName,
+            bitrate = bitrate,
+            playbackStatus = playbackStatus
+        )
+    }
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = 24.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center
+    ) {
+        Crossfade(
+            targetState = headerText,
+            animationSpec = tween(durationMillis = 260),
+            label = "compact_landscape_header_crossfade",
+            modifier = Modifier.weight(1f, fill = recordingIndicator?.isRecording == true)
+        ) { text ->
+            Text(
+                text = text.ifBlank { " " },
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = if (recordingIndicator?.isRecording == true) TextAlign.Start else TextAlign.Center
+            )
+        }
+        if (recordingIndicator?.isRecording == true) {
+            Spacer(modifier = Modifier.width(8.dp))
+            RecordingLiveBadge(durationMs = recordingIndicator.durationMs)
         }
     }
 }
@@ -968,7 +1068,8 @@ private fun FullscreenTransportRow(
     playbackState: FullscreenPlaybackState,
     playbackController: FullscreenPlaybackController,
     playButtonSize: Dp = 72.dp,
-    skipButtonSize: Dp = 56.dp
+    skipButtonSize: Dp = 56.dp,
+    playButtonFocusRequester: FocusRequester? = null
 ) {
     val view = LocalView.current
     val skipIconSize = if (skipButtonSize < 52.dp) 26.dp else 30.dp
@@ -1037,7 +1138,15 @@ private fun FullscreenTransportRow(
                     MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
                 }
             ),
-            modifier = Modifier.size(playButtonSize)
+            modifier = Modifier
+                .size(playButtonSize)
+                .then(
+                    if (playButtonFocusRequester != null) {
+                        Modifier.focusRequester(playButtonFocusRequester)
+                    } else {
+                        Modifier
+                    }
+                )
         ) {
             Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
                 Icon(
@@ -1461,6 +1570,50 @@ private fun FullscreenPlayerLandscapeBroadcastPausedPreview() {
                     isRecording = false,
                     canRecord = false,
                     canOpenSleepTimer = false,
+                    canOpenAlarm = true
+                )
+            ),
+            playbackController = NoOpFullscreenPlaybackController
+        )
+    }
+}
+
+@Preview(showBackground = true, backgroundColor = 0xFF0A0C10, widthDp = 1280, heightDp = 800)
+@Composable
+private fun FullscreenPlayerTabletLandscapePreview() {
+    KellraadioTheme {
+        FullscreenPlayerScreen(
+            mediaState = FullscreenPlayerMediaState(
+                stationName = "R2 Rock",
+                title = "One",
+                artist = "METALLICA",
+                bitrate = "320 kbps",
+                streamUrl = "https://example.com/r2rock",
+                info = SongAdditionalInfo(
+                    album = "...And Justice for All",
+                    year = "1988",
+                    genre = "Metal",
+                    durationMs = 446_000L,
+                    lyrics = "I can't remember anything..."
+                )
+            ),
+            playbackState = FullscreenPlaybackState(
+                isPlaying = true,
+                playbackStatusLabel = "Mängib",
+                canPlayPause = true,
+                canSkipPrevious = true,
+                canSkipNext = true,
+                recordingIndicator = FullscreenRecordingIndicatorState(
+                    isRecording = true,
+                    durationMs = 30_000L,
+                    savedCount = 1
+                ),
+                radioControls = FullscreenRadioControlsState(
+                    isFavorite = false,
+                    canToggleFavorite = true,
+                    isRecording = true,
+                    canRecord = true,
+                    canOpenSleepTimer = true,
                     canOpenAlarm = true
                 )
             ),
