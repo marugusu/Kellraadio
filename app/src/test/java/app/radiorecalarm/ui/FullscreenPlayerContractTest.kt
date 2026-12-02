@@ -220,9 +220,18 @@ class FullscreenPlayerContractTest {
             artist = "Otseeeter"
         )
         val liveIdentity = resolveFullscreenIdentityDisplay(emptyLive, FullscreenContentKind.BROADCAST, "Otseeeter")
-        assertEquals("Vikerraadio", liveIdentity.primaryTitle)
+        assertEquals("Otseeeter", liveIdentity.primaryTitle)
         assertEquals("", liveIdentity.subtitle)
         assertNull(liveIdentity.album)
+
+        val noLiveLabelFallback = resolveFullscreenIdentityDisplay(
+            emptyLive,
+            FullscreenContentKind.BROADCAST,
+            ""
+        )
+        assertEquals("Vikerraadio", noLiveLabelFallback.primaryTitle)
+        assertEquals("", noLiveLabelFallback.subtitle)
+        assertNull(noLiveLabelFallback.album)
 
         val noStationFallback = FullscreenPlayerMediaState(
             stationName = "",
@@ -237,6 +246,41 @@ class FullscreenPlayerContractTest {
         assertEquals("Otseeeter", noStationIdentity.primaryTitle)
         assertEquals("", noStationIdentity.subtitle)
         assertNull(noStationIdentity.album)
+        assertNull(noStationIdentity.extra)
+    }
+
+    @Test
+    fun `resolveFullscreenIdentityDisplay preserves non-duplicate extra line and filters duplicates`() {
+        val trackWithExtra = FullscreenPlayerMediaState(
+            stationName = "Klassikaraadio",
+            title = "Sümfoonia nr 5",
+            artist = "Ludwig van Beethoven",
+            extra = "Eesti Riiklik Sümfooniaorkester • 1998",
+            info = SongAdditionalInfo(album = "Beethoven Complete")
+        )
+        val trackIdentity = resolveFullscreenIdentityDisplay(trackWithExtra, FullscreenContentKind.TRACK, "Otseeeter")
+        assertEquals("Eesti Riiklik Sümfooniaorkester • 1998", trackIdentity.extra)
+        assertEquals("Beethoven Complete", trackIdentity.album)
+
+        val duplicateAlbumExtra = trackWithExtra.copy(extra = "Beethoven Complete")
+        assertNull(
+            resolveFullscreenIdentityDisplay(duplicateAlbumExtra, FullscreenContentKind.TRACK, "Otseeeter").extra
+        )
+
+        val showWithExtra = FullscreenPlayerMediaState(
+            stationName = "Vikerraadio",
+            title = "Vikerraadio",
+            artist = "Päevakaja",
+            extra = "Uudistesaade"
+        )
+        val showIdentity = resolveFullscreenIdentityDisplay(showWithExtra, FullscreenContentKind.BROADCAST, "Otseeeter")
+        assertEquals("Päevakaja", showIdentity.primaryTitle)
+        assertEquals("Uudistesaade", showIdentity.extra)
+
+        val ignoredStationExtra = showWithExtra.copy(extra = "Vikerraadio")
+        assertNull(
+            resolveFullscreenIdentityDisplay(ignoredStationExtra, FullscreenContentKind.BROADCAST, "Otseeeter").extra
+        )
     }
 
     @Test

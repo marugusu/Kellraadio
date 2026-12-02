@@ -481,6 +481,7 @@ fun RaadioEkraan(
             stationIconUrl = activeStationIconUrl,
             title = fullscreenTitle,
             artist = state.parsedArtist,
+            extra = state.parsedExtra,
             bitrate = state.bitrate,
             streamUrl = resolvedStreamUrl,
             info = songInfo ?: SongAdditionalInfo(),

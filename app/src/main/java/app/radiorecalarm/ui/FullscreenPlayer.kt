@@ -96,9 +96,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Velocity
@@ -723,13 +726,11 @@ private fun FullscreenPlayerTopBar(
                     Text(
                         text = displayStation,
                         style = MaterialTheme.typography.titleMedium.copy(
-                            fontSize = 20.sp,
-                            lineHeight = 24.sp
+                            fontSize = 18.sp,
+                            lineHeight = 22.sp
                         ),
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
                         textAlign = TextAlign.Center
                     )
                     Text(
@@ -740,8 +741,6 @@ private fun FullscreenPlayerTopBar(
                         } else {
                             MaterialTheme.colorScheme.onSurfaceVariant
                         },
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
                         textAlign = TextAlign.Center
                     )
                 }
@@ -790,6 +789,13 @@ private fun CompactLandscapeStationHeader(
         formatFullscreenTopBarSubtitle(bitrate = bitrate, playbackStatus = playbackStatus)
     }
     val isRecording = recordingIndicator?.isRecording == true
+    val stationColor = MaterialTheme.colorScheme.onSurface
+    val subtitleColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val stationStyle = MaterialTheme.typography.titleMedium.copy(
+        fontSize = 15.sp,
+        lineHeight = 20.sp
+    )
+    val subtitleStyle = MaterialTheme.typography.labelMedium
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -803,41 +809,38 @@ private fun CompactLandscapeStationHeader(
             label = "compact_landscape_header_crossfade",
             modifier = Modifier.weight(1f, fill = isRecording)
         ) { (displayStation, displaySubtitle) ->
-            Row(
-                modifier = if (isRecording) Modifier.fillMaxWidth() else Modifier,
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = if (isRecording) Arrangement.Start else Arrangement.Center
-            ) {
+            val headerText = buildAnnotatedString {
                 if (displayStation.isNotEmpty()) {
-                    Text(
-                        text = displayStation,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier
-                            .weight(1f, fill = false)
-                            .alignByBaseline()
-                    )
+                    withStyle(
+                        SpanStyle(
+                            fontSize = stationStyle.fontSize,
+                            fontWeight = FontWeight.Bold,
+                            color = stationColor
+                        )
+                    ) {
+                        append(displayStation)
+                    }
                 }
                 if (displaySubtitle.isNotEmpty()) {
-                    Text(
-                        text = if (displayStation.isNotEmpty()) " • $displaySubtitle" else displaySubtitle,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.alignByBaseline()
-                    )
+                    withStyle(
+                        SpanStyle(
+                            fontSize = subtitleStyle.fontSize,
+                            fontWeight = subtitleStyle.fontWeight ?: FontWeight.Medium,
+                            color = subtitleColor
+                        )
+                    ) {
+                        append(if (displayStation.isNotEmpty()) " • $displaySubtitle" else displaySubtitle)
+                    }
                 } else if (displayStation.isEmpty()) {
-                    Text(
-                        text = " ",
-                        style = MaterialTheme.typography.titleMedium
-                    )
+                    append(" ")
                 }
             }
+            Text(
+                text = headerText,
+                style = stationStyle,
+                textAlign = if (isRecording) TextAlign.Start else TextAlign.Center,
+                modifier = if (isRecording) Modifier.fillMaxWidth() else Modifier
+            )
         }
         if (isRecording) {
             Spacer(modifier = Modifier.width(8.dp))
@@ -883,7 +886,9 @@ private fun FullscreenIdentityAndPillsSlot(
                     album = current.identity.album,
                     centered = true,
                     isTrackStyle = current.isTrack,
-                    compact = compact
+                    compact = compact,
+                    extra = current.identity.extra,
+                    unlimitedLines = true
                 )
                 val showPills = hasFullscreenMetadataPills(
                     info = current.pillInfo,
