@@ -103,6 +103,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.radiorecalarm.AppConfig
 import app.radiorecalarm.R
 import app.radiorecalarm.SongAdditionalInfo
@@ -721,7 +722,10 @@ private fun FullscreenPlayerTopBar(
                 ) {
                     Text(
                         text = displayStation,
-                        style = MaterialTheme.typography.titleMedium,
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontSize = 20.sp,
+                            lineHeight = 24.sp
+                        ),
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
@@ -781,37 +785,61 @@ private fun CompactLandscapeStationHeader(
     recordingIndicator: FullscreenRecordingIndicatorState?,
     modifier: Modifier = Modifier
 ) {
-    val headerText = remember(stationName, bitrate, playbackStatus) {
-        formatCompactLandscapeStationHeader(
-            stationName = stationName,
-            bitrate = bitrate,
-            playbackStatus = playbackStatus
-        )
+    val cleanStation = stationName.trim()
+    val subtitle = remember(bitrate, playbackStatus) {
+        formatFullscreenTopBarSubtitle(bitrate = bitrate, playbackStatus = playbackStatus)
     }
+    val isRecording = recordingIndicator?.isRecording == true
     Row(
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 24.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center
+        horizontalArrangement = if (isRecording) Arrangement.Start else Arrangement.Center
     ) {
         Crossfade(
-            targetState = headerText,
+            targetState = cleanStation to subtitle,
             animationSpec = tween(durationMillis = 260),
             label = "compact_landscape_header_crossfade",
-            modifier = Modifier.weight(1f, fill = recordingIndicator?.isRecording == true)
-        ) { text ->
-            Text(
-                text = text.ifBlank { " " },
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = if (recordingIndicator?.isRecording == true) TextAlign.Start else TextAlign.Center
-            )
+            modifier = Modifier.weight(1f, fill = isRecording)
+        ) { (displayStation, displaySubtitle) ->
+            Row(
+                modifier = if (isRecording) Modifier.fillMaxWidth() else Modifier,
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = if (isRecording) Arrangement.Start else Arrangement.Center
+            ) {
+                if (displayStation.isNotEmpty()) {
+                    Text(
+                        text = displayStation,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .weight(1f, fill = false)
+                            .alignByBaseline()
+                    )
+                }
+                if (displaySubtitle.isNotEmpty()) {
+                    Text(
+                        text = if (displayStation.isNotEmpty()) " • $displaySubtitle" else displaySubtitle,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.alignByBaseline()
+                    )
+                } else if (displayStation.isEmpty()) {
+                    Text(
+                        text = " ",
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                }
+            }
         }
-        if (recordingIndicator?.isRecording == true) {
+        if (isRecording) {
             Spacer(modifier = Modifier.width(8.dp))
             RecordingLiveBadge(durationMs = recordingIndicator.durationMs)
         }
