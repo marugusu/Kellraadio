@@ -812,9 +812,12 @@ internal fun TrackIdentityBlock(
     album: String?,
     centered: Boolean,
     isTrackStyle: Boolean = true,
-    compact: Boolean = false
+    compact: Boolean = false,
+    extra: String? = null,
+    unlimitedLines: Boolean = false
 ) {
     val alignment = if (centered) TextAlign.Center else TextAlign.Start
+    val overflow = if (unlimitedLines) TextOverflow.Clip else TextOverflow.Ellipsis
     Column(
         horizontalAlignment = if (centered) Alignment.CenterHorizontally else Alignment.Start,
         modifier = Modifier.fillMaxWidth()
@@ -825,8 +828,8 @@ internal fun TrackIdentityBlock(
             fontWeight = FontWeight.ExtraBold,
             color = MaterialTheme.colorScheme.onSurface,
             textAlign = alignment,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis
+            maxLines = if (unlimitedLines) Int.MAX_VALUE else 2,
+            overflow = overflow
         )
         if (artist.isNotBlank()) {
             Spacer(modifier = Modifier.height(if (compact) 2.dp else 3.dp))
@@ -836,8 +839,20 @@ internal fun TrackIdentityBlock(
                 color = if (isTrackStyle) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                 fontWeight = if (isTrackStyle) FontWeight.Bold else FontWeight.SemiBold,
                 textAlign = alignment,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                maxLines = if (unlimitedLines) Int.MAX_VALUE else 1,
+                overflow = overflow
+            )
+        }
+        if (!extra.isNullOrBlank()) {
+            Spacer(modifier = Modifier.height(if (compact) 2.dp else 4.dp))
+            Text(
+                text = extra,
+                style = if (compact) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontWeight = FontWeight.Medium,
+                textAlign = alignment,
+                maxLines = if (unlimitedLines) Int.MAX_VALUE else 2,
+                overflow = overflow
             )
         }
         if (!album.isNullOrBlank()) {
@@ -848,8 +863,8 @@ internal fun TrackIdentityBlock(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontWeight = FontWeight.Medium,
                 textAlign = alignment,
-                maxLines = if (compact) 1 else 2,
-                overflow = TextOverflow.Ellipsis
+                maxLines = if (unlimitedLines) Int.MAX_VALUE else if (compact) 1 else 2,
+                overflow = overflow
             )
         }
     }

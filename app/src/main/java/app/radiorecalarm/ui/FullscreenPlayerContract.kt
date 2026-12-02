@@ -16,6 +16,7 @@ data class FullscreenPlayerMediaState(
     val stationIconUrl: String = "",
     val title: String,
     val artist: String,
+    val extra: String = "",
     val bitrate: String = "",
     val streamUrl: String = "",
     val info: SongAdditionalInfo = SongAdditionalInfo(),
@@ -195,6 +196,7 @@ internal data class FullscreenActionVisibility(
 internal data class FullscreenIdentityDisplay(
     val primaryTitle: String,
     val subtitle: String,
+    val extra: String? = null,
     val album: String?
 )
 
@@ -300,12 +302,26 @@ internal fun resolveFullscreenIdentityDisplay(
     val cleanStation = mediaState.stationName.trim()
     val cleanArtist = mediaState.artist.trim()
     val cleanTitle = mediaState.title.trim()
+    val cleanExtra = mediaState.extra.trim()
+    val resolvedExtra = cleanExtra.takeIf { candidate ->
+        candidate.isNotEmpty() &&
+            !isGenericLivePlaceholder(candidate, liveBroadcastLabel) &&
+            !candidate.equals(cleanStation, ignoreCase = true)
+    }
 
     if (contentKind == FullscreenContentKind.TRACK) {
+        val primaryTitle = cleanTitle.ifEmpty { cleanStation }
+        val resolvedAlbum = mediaState.info.album?.trim()?.takeIf { it.isNotEmpty() }
+        val effectiveExtra = resolvedExtra?.takeUnless { candidate ->
+            candidate.equals(primaryTitle, ignoreCase = true) ||
+                candidate.equals(cleanArtist, ignoreCase = true) ||
+                (resolvedAlbum != null && candidate.equals(resolvedAlbum, ignoreCase = true))
+        }
         return FullscreenIdentityDisplay(
-            primaryTitle = cleanTitle.ifEmpty { cleanStation },
+            primaryTitle = primaryTitle,
             subtitle = cleanArtist,
-            album = mediaState.info.album?.trim()?.takeIf { it.isNotEmpty() }
+            extra = effectiveExtra,
+            album = resolvedAlbum
         )
     }
 
@@ -320,14 +336,19 @@ internal fun resolveFullscreenIdentityDisplay(
     val primaryTitle = when {
         titleIsMeaningful -> cleanTitle
         artistIsMeaningful -> cleanArtist
-        cleanStation.isNotEmpty() -> cleanStation
         cleanLiveLabel.isNotEmpty() -> cleanLiveLabel
+        cleanStation.isNotEmpty() -> cleanStation
         else -> cleanTitle
     }
     val subtitle = if (titleIsMeaningful && artistIsMeaningful) cleanArtist else ""
+    val effectiveExtra = resolvedExtra?.takeUnless { candidate ->
+        candidate.equals(primaryTitle, ignoreCase = true) ||
+            candidate.equals(subtitle, ignoreCase = true)
+    }
     return FullscreenIdentityDisplay(
         primaryTitle = primaryTitle,
         subtitle = subtitle,
+        extra = effectiveExtra,
         album = null
     )
 }
