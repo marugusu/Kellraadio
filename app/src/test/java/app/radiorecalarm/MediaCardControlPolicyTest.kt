@@ -6,17 +6,13 @@ import org.junit.Test
 class MediaCardControlPolicyTest {
 
     @Test
-    fun `nextSleepTimerMinutes cycles off through 60 minutes in 15 minute steps`() {
-        assertEquals(15, MediaCardControlPolicy.nextSleepTimerMinutes(0L))
-        assertEquals(15, MediaCardControlPolicy.nextSleepTimerMinutes(-1000L))
-        assertEquals(30, MediaCardControlPolicy.nextSleepTimerMinutes(15 * 60_000L))
-        assertEquals(30, MediaCardControlPolicy.nextSleepTimerMinutes(13 * 60_000L))
-        assertEquals(45, MediaCardControlPolicy.nextSleepTimerMinutes(30 * 60_000L))
-        assertEquals(45, MediaCardControlPolicy.nextSleepTimerMinutes(28 * 60_000L))
-        assertEquals(60, MediaCardControlPolicy.nextSleepTimerMinutes(45 * 60_000L))
-        assertEquals(60, MediaCardControlPolicy.nextSleepTimerMinutes(43 * 60_000L))
+    fun `nextSleepTimerMinutes toggles between 30 minutes and off`() {
+        assertEquals(30, MediaCardControlPolicy.nextSleepTimerMinutes(0L))
+        assertEquals(30, MediaCardControlPolicy.nextSleepTimerMinutes(-1000L))
+        assertEquals(0, MediaCardControlPolicy.nextSleepTimerMinutes(30 * 60_000L))
+        assertEquals(0, MediaCardControlPolicy.nextSleepTimerMinutes(15 * 60_000L))
+        assertEquals(0, MediaCardControlPolicy.nextSleepTimerMinutes(1_000L))
         assertEquals(0, MediaCardControlPolicy.nextSleepTimerMinutes(60 * 60_000L))
-        assertEquals(0, MediaCardControlPolicy.nextSleepTimerMinutes(58 * 60_000L))
     }
 
     @Test
