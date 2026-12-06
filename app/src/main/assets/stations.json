@@ -570,6 +570,16 @@
     "iconUrl": "file:///android_asset/logos/st_79_xfm.webp"
   },
   {
+    "id": 137,
+    "name": "Cool FM",
+    "url": "https://stream.coolfm.ee/listen/coolfm/radio.mp3",
+    "isActive": true,
+    "priority": 1455,
+    "category": "Muud",
+    "countrycode": "EE",
+    "iconUrl": "file:///android_asset/logos/st_137_cool_fm.webp"
+  },
+  {
     "id": 44,
     "name": "Star FM",
     "url": "https://ice.leviracloud.eu/star320-mp3",
@@ -612,7 +622,7 @@
   {
     "id": 43,
     "name": "Power Hit Radio",
-    "url": "https://ice.leviracloud.eu/phr96-aac?",
+    "url": "https://ice.leviracloud.eu/phr320-mp3",
     "isActive": true,
     "priority": 1500,
     "category": "TV3",

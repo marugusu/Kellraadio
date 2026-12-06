@@ -613,5 +613,15 @@
     "fallback_url": "https://router.euddn.net/8103046e16b71d15d692b57c187875c7/kidzone.aac",
     "iconUrl": "file:///android_asset/logos/st_59_raadio_kidzone.webp",
     "sourceIconUrl": "https://f303.pmo.ee/media/2025/09/kidzone-logo.png"
+  },
+  "cool_fm": {
+    "id": 137,
+    "name": "Cool FM",
+    "category": "Muud",
+    "priority": 1455,
+    "countrycode": "EE",
+    "fallback_url": "https://stream.coolfm.ee/listen/coolfm/radio.mp3",
+    "iconUrl": "file:///android_asset/logos/st_137_cool_fm.webp",
+    "sourceIconUrl": "https://coolfm.ee/apple-touch-icon.png"
   }
 }

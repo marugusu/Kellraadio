@@ -44,7 +44,8 @@ object AppConfig {
             "Sport",
             "Lil Saade",
             "Lill Slim",
-            "Ilmateade"
+            "Ilmateade",
+            "CoolFM"
 
         )
 
