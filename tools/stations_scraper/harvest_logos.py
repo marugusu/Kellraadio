@@ -108,6 +108,7 @@ KNOWN_HOMEPAGES: Dict[str, List[str]] = {
     "kaguraadio": ["https://kaguraadio.ee/"],
     "meie_raadio": ["https://meieraadio.ee/"],
     "xfm": ["https://xfm.ee/"],
+    "cool_fm": ["https://coolfm.ee/"],
     "finest_fm": ["https://finestfm.fi/"],
 }
 
