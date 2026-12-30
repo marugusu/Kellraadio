@@ -5,6 +5,7 @@ import app.radiorecalarm.Alarm
 import app.radiorecalarm.AppConfig
 import app.radiorecalarm.CuratedStationScope
 import app.radiorecalarm.RadioStation
+import app.radiorecalarm.ui.ClockTimeFormat
 import app.radiorecalarm.ui.DeviceDisplayPrefs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -583,6 +584,86 @@ class BackupCodecTest {
 
         assertTrue(explicitPhonePrefs.contains(AppConfig.UI.Layout.PREF_SHOW_CLOCK))
         assertFalse(DeviceDisplayPrefs.loadShowClock(explicitPhonePrefs, isTvDevice = false))
+    }
+
+    @Test
+    fun `backup export excludes device-specific clock time format setting`() {
+        val prefs = InMemorySharedPreferences(
+            mapOf(
+                "cols_portrait" to 3,
+                "cols_landscape" to 4,
+                AppConfig.UI.Layout.PREF_CLOCK_TIME_FORMAT to ClockTimeFormat.HOUR_12.storageValue
+            )
+        )
+
+        val settings = BackupCodec.readSettingsFromPrefs(prefs)
+        val encoded = BackupCodec.encode(
+            BackupCodec.createBackupData(
+                alarms = emptyList(),
+                stations = emptyList(),
+                settings = settings,
+                exportedAt = 1763890000000L
+            )
+        )
+
+        assertFalse(encoded.contains("clock_time_format"))
+        assertFalse(encoded.contains("clockTimeFormat"))
+    }
+
+    @Test
+    fun `backup restore preserves target device local or default clock time format setting`() {
+        val backupJson = """
+            {
+              "schemaVersion": 1,
+              "settings": {
+                "colsPortrait": 3,
+                "colsLandscape": 2,
+                "showFlags": false,
+                "hideRemoteStations": false,
+                "widgetTransparency": 0.4,
+                "clockTimeFormat": "12h"
+              }
+            }
+        """.trimIndent()
+
+        // 1. Unset device keeps default (SYSTEM)
+        val unsetPrefs = InMemorySharedPreferences()
+        val decoded = BackupCodec.decode(backupJson)
+        val sanitizedForUnset = BackupCodec.sanitizeSettings(
+            raw = decoded.settings!!,
+            fallback = BackupCodec.readSettingsFromPrefs(unsetPrefs)
+        )
+        BackupCodec.writeSettingsToPrefs(unsetPrefs, sanitizedForUnset)
+
+        assertEquals(3, unsetPrefs.getInt("cols_portrait", -1))
+        assertFalse(unsetPrefs.contains(AppConfig.UI.Layout.PREF_CLOCK_TIME_FORMAT))
+        assertEquals(ClockTimeFormat.SYSTEM, DeviceDisplayPrefs.loadClockTimeFormat(unsetPrefs))
+
+        // 2. Device with explicit HOUR_24 keeps HOUR_24 when restoring backup with "12h"
+        val explicit24Prefs = InMemorySharedPreferences(
+            mapOf(AppConfig.UI.Layout.PREF_CLOCK_TIME_FORMAT to ClockTimeFormat.HOUR_24.storageValue)
+        )
+        val sanitizedFor24 = BackupCodec.sanitizeSettings(
+            raw = decoded.settings!!,
+            fallback = BackupCodec.readSettingsFromPrefs(explicit24Prefs)
+        )
+        BackupCodec.writeSettingsToPrefs(explicit24Prefs, sanitizedFor24)
+
+        assertEquals(ClockTimeFormat.HOUR_24, DeviceDisplayPrefs.loadClockTimeFormat(explicit24Prefs))
+
+        // 3. Device with explicit HOUR_12 keeps HOUR_12 when restoring backup with "24h"
+        val backup24Json = backupJson.replace("\"clockTimeFormat\": \"12h\"", "\"clockTimeFormat\": \"24h\"")
+        val explicit12Prefs = InMemorySharedPreferences(
+            mapOf(AppConfig.UI.Layout.PREF_CLOCK_TIME_FORMAT to ClockTimeFormat.HOUR_12.storageValue)
+        )
+        val decoded24 = BackupCodec.decode(backup24Json)
+        val sanitizedFor12 = BackupCodec.sanitizeSettings(
+            raw = decoded24.settings!!,
+            fallback = BackupCodec.readSettingsFromPrefs(explicit12Prefs)
+        )
+        BackupCodec.writeSettingsToPrefs(explicit12Prefs, sanitizedFor12)
+
+        assertEquals(ClockTimeFormat.HOUR_12, DeviceDisplayPrefs.loadClockTimeFormat(explicit12Prefs))
     }
 
     private class InMemorySharedPreferences(

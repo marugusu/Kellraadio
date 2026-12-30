@@ -129,6 +129,10 @@
     <string name="settings_landscape_player_on_right_desc">Show channels and content on the left and the player on the right in landscape view</string>
     <string name="settings_show_clock">Show clock</string>
     <string name="settings_show_clock_desc">Display the current time and date in the main view and fullscreen player</string>
+    <string name="settings_clock_format">Time format</string>
+    <string name="settings_clock_format_system">System</string>
+    <string name="settings_clock_format_24h">24h</string>
+    <string name="settings_clock_format_12h">12h</string>
     <string name="settings_show_flags">Show country code (EE, LV...)</string>
     <string name="settings_show_flags_desc">Display country code in the corner of station card</string>
     <string name="settings_widget_transparency">Widget Transparency</string>

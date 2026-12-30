@@ -117,6 +117,45 @@ class ClockDisplayTest {
     }
 
     @Test
+    fun `formatTime respects ClockTimeFormat override and system delegation`() {
+        val afternoon = LocalDateTime.of(2026, 12, 30, 14, 30).atZone(ZoneId.of("UTC"))
+        val locale = Locale.US
+
+        assertEquals(
+            "14:30",
+            ClockFormatter.formatTime(
+                afternoon,
+                is24Hour = ClockTimeFormat.HOUR_24.resolveIs24Hour(systemIs24Hour = false),
+                locale = locale
+            )
+        )
+        assertEquals(
+            "2:30 PM",
+            ClockFormatter.formatTime(
+                afternoon,
+                is24Hour = ClockTimeFormat.HOUR_12.resolveIs24Hour(systemIs24Hour = true),
+                locale = locale
+            )
+        )
+        assertEquals(
+            "14:30",
+            ClockFormatter.formatTime(
+                afternoon,
+                is24Hour = ClockTimeFormat.SYSTEM.resolveIs24Hour(systemIs24Hour = true),
+                locale = locale
+            )
+        )
+        assertEquals(
+            "2:30 PM",
+            ClockFormatter.formatTime(
+                afternoon,
+                is24Hour = ClockTimeFormat.SYSTEM.resolveIs24Hour(systemIs24Hour = false),
+                locale = locale
+            )
+        )
+    }
+
+    @Test
     fun `resolveMainClockSizeTier selects appropriate tier for TV, tablet, and phone`() {
         assertEquals(
             MainClockSizeTier.TV,

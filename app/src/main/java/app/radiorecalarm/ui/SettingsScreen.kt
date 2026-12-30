@@ -82,6 +82,7 @@ fun SettingsScreen(
     colsLandscape: Int,
     landscapePlayerOnRight: Boolean = false,
     showClock: Boolean = false,
+    clockTimeFormat: ClockTimeFormat = ClockTimeFormat.SYSTEM,
     showFlags: Boolean,
     curatedStationsScope: CuratedStationScope,
     curatedCountryOptions: List<CuratedCountryOption> = emptyList(),
@@ -101,6 +102,7 @@ fun SettingsScreen(
     onColsLandscapeChange: (Int) -> Unit,
     onToggleLandscapePlayerOnRight: (Boolean) -> Unit = {},
     onToggleShowClock: (Boolean) -> Unit = {},
+    onClockTimeFormatChange: (ClockTimeFormat) -> Unit = {},
     onRefresh: () -> Unit,
     onResetOrder: () -> Unit,
     onWidgetTransparencyChange: (Float) -> Unit,
@@ -354,6 +356,14 @@ fun SettingsScreen(
                         )
                     }
                 )
+
+                if (showClock) {
+                    PrecisionClockFormatSelector(
+                        title = stringResource(R.string.settings_clock_format),
+                        selectedFormat = clockTimeFormat,
+                        onSelected = onClockTimeFormatChange
+                    )
+                }
 
                 SettingsDivider()
 
@@ -910,6 +920,82 @@ fun PrecisionColumnSelector(
                     )
                 }
                 if (index < options.size - 1 && !isSelected && options[index + 1] != selectedCount) {
+                    Box(
+                        modifier = Modifier
+                            .width(1.dp)
+                            .height(16.dp)
+                            .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.3f))
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Täppis-segmentnupud kellaaja vormingu valikuks (Süsteem / 24h / 12h)
+ */
+@Composable
+fun PrecisionClockFormatSelector(
+    title: String,
+    selectedFormat: ClockTimeFormat,
+    onSelected: (ClockTimeFormat) -> Unit
+) {
+    val view = LocalView.current
+    val options = listOf(
+        ClockTimeFormat.SYSTEM to stringResource(R.string.settings_clock_format_system),
+        ClockTimeFormat.HOUR_24 to stringResource(R.string.settings_clock_format_24h),
+        ClockTimeFormat.HOUR_12 to stringResource(R.string.settings_clock_format_12h)
+    )
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 54.dp, end = 16.dp, top = 0.dp, bottom = 12.dp)
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(36.dp)
+                .clip(RoundedCornerShape(6.dp))
+                .background(MaterialTheme.colorScheme.background.copy(alpha = 0.6f))
+                .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f), RoundedCornerShape(6.dp))
+                .padding(2.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            options.forEachIndexed { index, (format, label) ->
+                val isSelected = (format == selectedFormat)
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent)
+                        .clickable {
+                            if (!isSelected) {
+                                view.performHapticTap()
+                                onSelected(format)
+                            }
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp),
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                        color = if (isSelected) Color.Black else MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 4.dp)
+                    )
+                }
+                if (index < options.size - 1 && !isSelected && options[index + 1].first != selectedFormat) {
                     Box(
                         modifier = Modifier
                             .width(1.dp)
@@ -1681,6 +1767,20 @@ private fun CuratedStationsScopeSheetPreview() {
 
 @Preview(showBackground = true, backgroundColor = 0xFF0A0C12)
 @Composable
+private fun PrecisionClockFormatSelectorPreview() {
+    MaterialTheme(colorScheme = darkColorScheme()) {
+        Surface(color = MaterialTheme.colorScheme.surfaceVariant) {
+            PrecisionClockFormatSelector(
+                title = "Kellaaja vorming",
+                selectedFormat = ClockTimeFormat.HOUR_24,
+                onSelected = {}
+            )
+        }
+    }
+}
+
+@Preview(showBackground = true, backgroundColor = 0xFF0A0C12)
+@Composable
 private fun SettingsScreenPreview() {
     MaterialTheme(colorScheme = darkColorScheme()) {
         SettingsScreen(
@@ -1688,6 +1788,8 @@ private fun SettingsScreenPreview() {
             colsPortrait = 3,
             colsLandscape = 3,
             landscapePlayerOnRight = true,
+            showClock = true,
+            clockTimeFormat = ClockTimeFormat.HOUR_24,
             showFlags = true,
             curatedStationsScope = CuratedStationScope.AllCountries,
             curatedCountryOptions = listOf(

@@ -61,6 +61,52 @@ class DeviceDisplayPrefsTest {
     }
 
     @Test
+    fun `clock time format parses storage values case-insensitively and falls back to system`() {
+        assertEquals(ClockTimeFormat.SYSTEM, ClockTimeFormat.fromStorageValue("system"))
+        assertEquals(ClockTimeFormat.SYSTEM, ClockTimeFormat.fromStorageValue("SYSTEM"))
+        assertEquals(ClockTimeFormat.HOUR_24, ClockTimeFormat.fromStorageValue("24h"))
+        assertEquals(ClockTimeFormat.HOUR_24, ClockTimeFormat.fromStorageValue("24H"))
+        assertEquals(ClockTimeFormat.HOUR_12, ClockTimeFormat.fromStorageValue("12h"))
+        assertEquals(ClockTimeFormat.HOUR_12, ClockTimeFormat.fromStorageValue("12H"))
+
+        assertEquals(ClockTimeFormat.SYSTEM, ClockTimeFormat.fromStorageValue(null))
+        assertEquals(ClockTimeFormat.SYSTEM, ClockTimeFormat.fromStorageValue(""))
+        assertEquals(ClockTimeFormat.SYSTEM, ClockTimeFormat.fromStorageValue("   "))
+        assertEquals(ClockTimeFormat.SYSTEM, ClockTimeFormat.fromStorageValue("unknown"))
+    }
+
+    @Test
+    fun `clock time format resolveIs24Hour handles all format and system combinations`() {
+        assertTrue(ClockTimeFormat.SYSTEM.resolveIs24Hour(systemIs24Hour = true))
+        assertFalse(ClockTimeFormat.SYSTEM.resolveIs24Hour(systemIs24Hour = false))
+        assertTrue(ClockTimeFormat.HOUR_24.resolveIs24Hour(systemIs24Hour = true))
+        assertTrue(ClockTimeFormat.HOUR_24.resolveIs24Hour(systemIs24Hour = false))
+        assertFalse(ClockTimeFormat.HOUR_12.resolveIs24Hour(systemIs24Hour = true))
+        assertFalse(ClockTimeFormat.HOUR_12.resolveIs24Hour(systemIs24Hour = false))
+    }
+
+    @Test
+    fun `clock time format defaults to system persists across reloads and stays independent`() {
+        val prefs = InMemorySharedPreferences()
+        assertEquals(ClockTimeFormat.SYSTEM, DeviceDisplayPrefs.loadClockTimeFormat(prefs))
+
+        DeviceDisplayPrefs.saveShowClock(prefs, true)
+        DeviceDisplayPrefs.saveLandscapePlayerOnRight(prefs, false)
+
+        listOf(
+            ClockTimeFormat.HOUR_24,
+            ClockTimeFormat.HOUR_12,
+            ClockTimeFormat.SYSTEM
+        ).forEach { format ->
+            DeviceDisplayPrefs.saveClockTimeFormat(prefs, format)
+            val reloaded = InMemorySharedPreferences(prefs.snapshot())
+            assertEquals(format, DeviceDisplayPrefs.loadClockTimeFormat(reloaded))
+            assertTrue(DeviceDisplayPrefs.loadShowClock(reloaded, isTvDevice = false))
+            assertFalse(DeviceDisplayPrefs.loadLandscapePlayerOnRight(reloaded, isTvDevice = true))
+        }
+    }
+
+    @Test
     fun `resolveLandscapePaneOrder places content before player when enabled and preserves legacy order when disabled`() {
         assertEquals(
             listOf(LandscapeMainPane.CONTENT, LandscapeMainPane.PLAYER),

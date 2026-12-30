@@ -238,7 +238,10 @@ fun RaadioEkraan(
     val navSettingsTitle = stringResource(R.string.nav_settings)
 
     val isTvDevice = remember(context) { isTv(context) }
-    val clockState = rememberClockDisplayState(enabled = state.showClock)
+    val clockState = rememberClockDisplayState(
+        enabled = state.showClock,
+        timeFormat = state.clockTimeFormat
+    )
     val clockSizeTier = resolveMainClockSizeTier(
         isTvDevice = isTvDevice,
         isLandscape = isLandscape,
@@ -847,6 +850,7 @@ fun ContentScreens(
                 colsLandscape = state.colsLandscape,
                 landscapePlayerOnRight = state.landscapePlayerOnRight,
                 showClock = state.showClock,
+                clockTimeFormat = state.clockTimeFormat,
                 showFlags = state.showFlags,
                 curatedStationsScope = state.curatedStationsScope,
                 curatedCountryOptions = curatedCountryOptions,
@@ -866,6 +870,7 @@ fun ContentScreens(
                 onColsLandscapeChange = viewModel::setColsLandscape,
                 onToggleLandscapePlayerOnRight = viewModel::setLandscapePlayerOnRight,
                 onToggleShowClock = viewModel::setShowClock,
+                onClockTimeFormatChange = viewModel::setClockTimeFormat,
                 onRefresh = viewModel::refreshStations,
                 onResetOrder = viewModel::openResetOrderDialog,
                 onWidgetTransparencyChange = viewModel::setWidgetTransparency,

@@ -186,7 +186,10 @@ fun resolveFullscreenTopBarClockTier(
 }
 
 @Composable
-fun rememberClockDisplayState(enabled: Boolean = true): ClockDisplayState {
+fun rememberClockDisplayState(
+    enabled: Boolean = true,
+    timeFormat: ClockTimeFormat = ClockTimeFormat.SYSTEM
+): ClockDisplayState {
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -198,23 +201,23 @@ fun rememberClockDisplayState(enabled: Boolean = true): ClockDisplayState {
     val isResumed = lifecycleState.isAtLeast(Lifecycle.State.RESUMED)
 
     var syncGeneration by remember { mutableIntStateOf(0) }
-    var clockState by remember(locale) {
+    var clockState by remember(locale, timeFormat) {
         mutableStateOf(
             if (isInspection) {
                 ClockFormatter.format(
                     epochMillis = 1767083400000L, // 2025-12-30 08:30 UTC
                     zoneId = ZoneId.of("Europe/Tallinn"),
-                    is24Hour = true,
+                    is24Hour = timeFormat.resolveIs24Hour(systemIs24Hour = true),
                     locale = locale
                 )
             } else {
-                readCurrentClockState(context, locale)
+                readCurrentClockState(context, locale, timeFormat)
             }
         )
     }
 
     if (!isInspection && enabled && isResumed) {
-        DisposableEffect(context, enabled, isResumed, locale) {
+        DisposableEffect(context, enabled, isResumed, locale, timeFormat) {
             val filter = IntentFilter().apply {
                 addAction(Intent.ACTION_TIME_CHANGED)
                 addAction(Intent.ACTION_TIMEZONE_CHANGED)
@@ -223,7 +226,7 @@ fun rememberClockDisplayState(enabled: Boolean = true): ClockDisplayState {
             }
             val receiver = object : BroadcastReceiver() {
                 override fun onReceive(recvContext: Context, intent: Intent) {
-                    clockState = readCurrentClockState(context, locale)
+                    clockState = readCurrentClockState(context, locale, timeFormat)
                     when (intent.action) {
                         Intent.ACTION_TIME_CHANGED,
                         Intent.ACTION_TIMEZONE_CHANGED,
@@ -244,9 +247,9 @@ fun rememberClockDisplayState(enabled: Boolean = true): ClockDisplayState {
             }
         }
 
-        LaunchedEffect(enabled, isResumed, locale, syncGeneration) {
+        LaunchedEffect(enabled, isResumed, locale, timeFormat, syncGeneration) {
             while (isActive) {
-                clockState = readCurrentClockState(context, locale)
+                clockState = readCurrentClockState(context, locale, timeFormat)
                 val waitMs = ClockFormatter.millisUntilNextMinute(System.currentTimeMillis()) + 50L
                 delay(waitMs)
             }
@@ -258,9 +261,11 @@ fun rememberClockDisplayState(enabled: Boolean = true): ClockDisplayState {
 
 private fun readCurrentClockState(
     context: Context,
-    locale: Locale
+    locale: Locale,
+    timeFormat: ClockTimeFormat
 ): ClockDisplayState {
-    val is24Hour = runCatching { DateFormat.is24HourFormat(context) }.getOrDefault(true)
+    val systemIs24Hour = runCatching { DateFormat.is24HourFormat(context) }.getOrDefault(true)
+    val is24Hour = timeFormat.resolveIs24Hour(systemIs24Hour)
     val androidPattern = runCatching {
         DateFormat.getBestDateTimePattern(locale, ClockFormatter.DATE_SKELETON)
     }.getOrNull()

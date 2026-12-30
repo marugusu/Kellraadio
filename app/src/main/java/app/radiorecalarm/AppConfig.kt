@@ -111,6 +111,7 @@ object AppConfig {
             // Seadmepõhised kuvaseaded (ADR-0014: välistatud BackupData varundusest)
             const val PREF_LANDSCAPE_PLAYER_ON_RIGHT = "landscape_player_on_right"
             const val PREF_SHOW_CLOCK = "show_clock"
+            const val PREF_CLOCK_TIME_FORMAT = "clock_time_format"
         }
     }
 
