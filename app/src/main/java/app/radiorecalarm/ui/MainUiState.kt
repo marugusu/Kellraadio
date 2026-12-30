@@ -46,6 +46,7 @@ data class MainUiState(
     val colsLandscape: Int = 2,
     val landscapePlayerOnRight: Boolean = false,
     val showClock: Boolean = false,
+    val clockTimeFormat: ClockTimeFormat = ClockTimeFormat.SYSTEM,
     val widgetTransparency: Float = 0.25f,
     val curatedStationsScope: CuratedStationScope = CuratedStationScope.AllCountries,
     val continuousRecording: Boolean = false,

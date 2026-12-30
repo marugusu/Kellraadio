@@ -108,6 +108,10 @@
 <string name="settings_landscape_player_on_right_desc">"Näut kierõz vātlõmizõs kanālõd kurāl ja mäņgõj oigõl"</string>
 <string name="settings_show_clock">"Näut kellõ"</string>
 <string name="settings_show_clock_desc">"Näut pǟvātlõmizõs ja täišekrān mäņgõjõs praegist kellaaigõ ja kūpǟvõ"</string>
+<string name="settings_clock_format">"Kellaaig formāt"</string>
+<string name="settings_clock_format_system">"Sistēm"</string>
+<string name="settings_clock_format_24h">"24h"</string>
+<string name="settings_clock_format_12h">"12h"</string>
 <string name="settings_show_flags">"Näut mō tunnustõ (EE, LV...)"</string>
 <string name="settings_show_flags_desc">"Näut stacij kaard pǟl mō tunnustõ"</string>
 <string name="settings_widget_transparency">"Vidin läbipaistvūz"</string>

@@ -331,6 +331,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             colsLandscape = prefs.getInt("cols_landscape", 2),
             landscapePlayerOnRight = DeviceDisplayPrefs.loadLandscapePlayerOnRight(prefs, isTv(context)),
             showClock = DeviceDisplayPrefs.loadShowClock(prefs, isTv(context)),
+            clockTimeFormat = DeviceDisplayPrefs.loadClockTimeFormat(prefs),
             showFlags = prefs.getBoolean("show_flags", true),
             widgetTransparency = prefs.getFloat("widget_transparency", 0.25f),
             curatedStationsScope = app.radiorecalarm.CuratedStationScope.load(prefs),
@@ -894,6 +895,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setShowClock(enabled: Boolean) {
         _uiState.update { it.copy(showClock = enabled) }
         DeviceDisplayPrefs.saveShowClock(prefs, enabled)
+    }
+
+    fun setClockTimeFormat(format: ClockTimeFormat) {
+        _uiState.update { it.copy(clockTimeFormat = format) }
+        DeviceDisplayPrefs.saveClockTimeFormat(prefs, format)
     }
 
     fun toggleFlags(show: Boolean) {
