@@ -9,6 +9,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -63,6 +64,13 @@ data class ClockDisplayState(
 enum class MainClockSizeTier {
     COMPACT,
     MEDIUM,
+    TV
+}
+
+enum class FullscreenTopBarClockTier {
+    COMPACT_DENSE,
+    COMPACT,
+    WIDE,
     TV
 }
 
@@ -157,6 +165,23 @@ fun mainClockBottomSpacing(tier: MainClockSizeTier): Dp {
         MainClockSizeTier.COMPACT -> 8.dp
         MainClockSizeTier.MEDIUM,
         MainClockSizeTier.TV -> 10.dp
+    }
+}
+
+fun resolveFullscreenTopBarClockTier(
+    isTvDevice: Boolean,
+    screenWidthDp: Int,
+    isRecording: Boolean
+): FullscreenTopBarClockTier {
+    return when {
+        isTvDevice && screenWidthDp >= AppConfig.UI.Layout.WIDTH_THRESHOLD_WIDE_SCREEN_DP -> {
+            FullscreenTopBarClockTier.TV
+        }
+        screenWidthDp >= AppConfig.UI.Layout.WIDTH_THRESHOLD_WIDE_SCREEN_DP -> {
+            FullscreenTopBarClockTier.WIDE
+        }
+        isRecording -> FullscreenTopBarClockTier.COMPACT_DENSE
+        else -> FullscreenTopBarClockTier.COMPACT
     }
 }
 
@@ -348,6 +373,128 @@ fun MainClockCard(
     }
 }
 
+/**
+ * Purely informational, non-clickable, non-focusable stacked two-line clock
+ * displayed at the trailing edge of the Fullscreen Player top bar.
+ */
+@Composable
+fun FullscreenTopBarClock(
+    clockState: ClockDisplayState,
+    tier: FullscreenTopBarClockTier,
+    modifier: Modifier = Modifier
+) {
+    val timeFontSize = when (tier) {
+        FullscreenTopBarClockTier.COMPACT_DENSE -> 15.sp
+        FullscreenTopBarClockTier.COMPACT -> 16.sp
+        FullscreenTopBarClockTier.WIDE -> 20.sp
+        FullscreenTopBarClockTier.TV -> 22.sp
+    }
+    val timeLineHeight = when (tier) {
+        FullscreenTopBarClockTier.COMPACT_DENSE -> 18.sp
+        FullscreenTopBarClockTier.COMPACT -> 20.sp
+        FullscreenTopBarClockTier.WIDE -> 24.sp
+        FullscreenTopBarClockTier.TV -> 26.sp
+    }
+    val timeFontWeight = when (tier) {
+        FullscreenTopBarClockTier.TV -> FontWeight.Bold
+        FullscreenTopBarClockTier.COMPACT_DENSE,
+        FullscreenTopBarClockTier.COMPACT,
+        FullscreenTopBarClockTier.WIDE -> FontWeight.SemiBold
+    }
+    val dateFontSize = when (tier) {
+        FullscreenTopBarClockTier.COMPACT_DENSE -> 10.sp
+        FullscreenTopBarClockTier.COMPACT -> 11.sp
+        FullscreenTopBarClockTier.WIDE -> 12.sp
+        FullscreenTopBarClockTier.TV -> 13.sp
+    }
+    val dateLineHeight = when (tier) {
+        FullscreenTopBarClockTier.COMPACT_DENSE -> 13.sp
+        FullscreenTopBarClockTier.COMPACT -> 14.sp
+        FullscreenTopBarClockTier.WIDE -> 16.sp
+        FullscreenTopBarClockTier.TV -> 16.sp
+    }
+
+    Column(
+        modifier = modifier
+            .focusProperties { canFocus = false }
+            .semantics(mergeDescendants = true) {},
+        horizontalAlignment = Alignment.End
+    ) {
+        Text(
+            text = clockState.timeText,
+            style = MaterialTheme.typography.titleMedium.copy(
+                fontSize = timeFontSize,
+                lineHeight = timeLineHeight,
+                fontWeight = timeFontWeight,
+                fontFeatureSettings = "tnum"
+            ),
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            softWrap = false
+        )
+        Text(
+            text = clockState.dateText,
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontSize = dateFontSize,
+                lineHeight = dateLineHeight,
+                fontWeight = FontWeight.Medium
+            ),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+/**
+ * Purely informational, non-clickable, non-focusable single-line clock
+ * displayed at the trailing corner of the compact landscape station header.
+ */
+@Composable
+fun FullscreenCompactHeaderClock(
+    clockState: ClockDisplayState,
+    dense: Boolean = false,
+    modifier: Modifier = Modifier
+) {
+    val timeFontSize = if (dense) 12.sp else 13.sp
+    val timeLineHeight = if (dense) 15.sp else 16.sp
+    val dateFontSize = if (dense) 10.sp else 11.sp
+    val dateLineHeight = if (dense) 13.sp else 14.sp
+
+    Row(
+        modifier = modifier
+            .focusProperties { canFocus = false }
+            .semantics(mergeDescendants = true) {},
+        horizontalArrangement = Arrangement.spacedBy(if (dense) 4.dp else 5.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = clockState.timeText,
+            style = MaterialTheme.typography.labelMedium.copy(
+                fontSize = timeFontSize,
+                lineHeight = timeLineHeight,
+                fontWeight = FontWeight.SemiBold,
+                fontFeatureSettings = "tnum"
+            ),
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            softWrap = false
+        )
+        Text(
+            text = clockState.dateText,
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontSize = dateFontSize,
+                lineHeight = dateLineHeight,
+                fontWeight = FontWeight.Medium
+            ),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            softWrap = false
+        )
+    }
+}
+
 @Preview(name = "MainClockCard - Compact 24h (ET)", widthDp = 360, showBackground = true, backgroundColor = 0xFF0A0C10)
 @Composable
 private fun MainClockCardCompact24hPreview() {
@@ -395,6 +542,32 @@ private fun MainClockCardTvPreview() {
             MainClockCard(
                 clockState = ClockDisplayState(timeText = "21:38", dateText = "K, 30. dets"),
                 sizeTier = MainClockSizeTier.TV
+            )
+        }
+    }
+}
+
+@Preview(name = "FullscreenTopBarClock - TV", showBackground = true, backgroundColor = 0xFF0A0C10)
+@Composable
+private fun FullscreenTopBarClockTvPreview() {
+    KellraadioTheme {
+        Box(modifier = Modifier.padding(8.dp)) {
+            FullscreenTopBarClock(
+                clockState = ClockDisplayState(timeText = "21:38", dateText = "K, 30. dets"),
+                tier = FullscreenTopBarClockTier.TV
+            )
+        }
+    }
+}
+
+@Preview(name = "FullscreenCompactHeaderClock - Normal", showBackground = true, backgroundColor = 0xFF0A0C10)
+@Composable
+private fun FullscreenCompactHeaderClockPreview() {
+    KellraadioTheme {
+        Box(modifier = Modifier.padding(8.dp)) {
+            FullscreenCompactHeaderClock(
+                clockState = ClockDisplayState(timeText = "09:42", dateText = "K, 30. dets"),
+                dense = false
             )
         }
     }

@@ -415,6 +415,48 @@ internal fun resolveFullscreenPortraitLayoutSpec(
 internal fun shouldUseFullWidthLandscapeTopBar(screenHeightDp: Int): Boolean =
     screenHeightDp >= AppConfig.UI.Layout.HEIGHT_THRESHOLD_LARGE_LANDSCAPE_DP
 
+internal enum class FullscreenClockPlacement {
+    NONE,
+    FULL_WIDTH_TOP_BAR,
+    COMPACT_LANDSCAPE_HEADER
+}
+
+internal fun resolveFullscreenClockPlacement(
+    showClock: Boolean,
+    useFullWidthTopBar: Boolean
+): FullscreenClockPlacement {
+    if (!showClock) return FullscreenClockPlacement.NONE
+    return if (useFullWidthTopBar) {
+        FullscreenClockPlacement.FULL_WIDTH_TOP_BAR
+    } else {
+        FullscreenClockPlacement.COMPACT_LANDSCAPE_HEADER
+    }
+}
+
+/**
+ * Computes the horizontal start coordinate for the centered station title/subtitle block
+ * in the full-width top bar. Keeps the block dead-center whenever it fits between leading
+ * and trailing controls, and clamps cleanly inside the available slot on narrow widths.
+ */
+internal fun resolveFullscreenTopBarCenterX(
+    totalWidth: Int,
+    leadingWidth: Int,
+    trailingWidth: Int,
+    centerWidth: Int,
+    gap: Int
+): Int {
+    val safeTotal = totalWidth.coerceAtLeast(0)
+    val safeLeading = leadingWidth.coerceAtLeast(0)
+    val safeTrailing = trailingWidth.coerceAtLeast(0)
+    val safeCenter = centerWidth.coerceAtLeast(0)
+    val safeGap = gap.coerceAtLeast(0)
+
+    val minX = safeLeading + safeGap
+    val maxX = (safeTotal - safeTrailing - safeGap - safeCenter).coerceAtLeast(minX)
+    val idealX = (safeTotal - safeCenter) / 2
+    return idealX.coerceIn(minX, maxX)
+}
+
 internal fun formatCompactLandscapeStationHeader(
     stationName: String,
     bitrate: String,

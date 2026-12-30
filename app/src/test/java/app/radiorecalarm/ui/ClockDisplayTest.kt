@@ -143,4 +143,36 @@ class ClockDisplayTest {
             resolveMainClockSizeTier(isTvDevice = false, isLandscape = true, screenWidthDp = 915, screenHeightDp = 412)
         )
     }
+
+    @Test
+    fun `resolveFullscreenTopBarClockTier selects appropriate tier for TV, wide, portrait, and recording`() {
+        assertEquals(
+            FullscreenTopBarClockTier.TV,
+            resolveFullscreenTopBarClockTier(isTvDevice = true, screenWidthDp = 960, isRecording = false)
+        )
+        assertEquals(
+            FullscreenTopBarClockTier.TV,
+            resolveFullscreenTopBarClockTier(isTvDevice = true, screenWidthDp = 960, isRecording = true)
+        )
+        assertEquals(
+            FullscreenTopBarClockTier.WIDE,
+            resolveFullscreenTopBarClockTier(isTvDevice = false, screenWidthDp = 1280, isRecording = false)
+        )
+        assertEquals(
+            FullscreenTopBarClockTier.WIDE,
+            resolveFullscreenTopBarClockTier(isTvDevice = false, screenWidthDp = 1280, isRecording = true)
+        )
+        assertEquals(
+            FullscreenTopBarClockTier.COMPACT,
+            resolveFullscreenTopBarClockTier(isTvDevice = false, screenWidthDp = 390, isRecording = false)
+        )
+        assertEquals(
+            FullscreenTopBarClockTier.COMPACT_DENSE,
+            resolveFullscreenTopBarClockTier(isTvDevice = false, screenWidthDp = 360, isRecording = true)
+        )
+        assertEquals(
+            FullscreenTopBarClockTier.COMPACT_DENSE,
+            resolveFullscreenTopBarClockTier(isTvDevice = true, screenWidthDp = 400, isRecording = true)
+        )
+    }
 }

@@ -559,6 +559,7 @@ fun RaadioEkraan(
             mediaState = fullscreenMediaState,
             playbackState = fullscreenPlaybackState,
             playbackController = fullscreenPlaybackController,
+            clockState = if (state.showClock) clockState else null,
             onSaveToSpotify = {
                 coroutineScope.launch {
                     saveTrackToSpotifyWithFeedback(context, currentTrackId)
