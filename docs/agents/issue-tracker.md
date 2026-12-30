@@ -25,6 +25,7 @@ Whenever an implementation ticket (vertical slice) in `.scratch/<feature-slug>/i
 1. Mark every verified acceptance criterion checkbox from `- [ ]` to `- [x]`.
 2. Update the status line near the top from `**Status:** ready-for-agent` (or `in-progress`) to `**Status:** completed` (or `**Status:** completed (branch <branch-name>)`).
 3. If any criterion was only partially verified (e.g., requires manual on-device check), note that clearly under `## Comments` instead of silently checking it off as fully verified.
+4. Create a clean local commit on the active `feature/*` or `fix/*` branch staging ONLY that slice's exact modified/added code, test, and ADR files by explicit path (never commit `.scratch/` or unrelated untracked/user-modified files, and never push or merge to `master` without explicit user confirmation).
 
 ## Wayfinding operations
 

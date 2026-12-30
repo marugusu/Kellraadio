@@ -198,4 +198,159 @@ class RecordingInterruptionPolicyTest {
             stopAction
         )
     }
+
+    @Test
+    fun `duck followed by transient loss and gain restores full volume for normal playback`() {
+        val duck = policy.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK, isRecording = false)
+        assertEquals(InterruptionAction.SetVolume(0.2f, isMutedRecording = false), duck)
+        assertTrue(policy.isDucked)
+
+        val callStart = policy.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT, isRecording = false)
+        assertEquals(InterruptionAction.SuppressForCall, callStart)
+        assertFalse(policy.isDucked)
+        assertTrue(policy.wasSuppressedByTransientLoss)
+
+        // Additional duck while suppressed must be ignored
+        assertEquals(
+            InterruptionAction.None,
+            policy.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK, isRecording = false)
+        )
+        assertFalse(policy.isDucked)
+
+        val callEnd = policy.onAudioFocusChange(AudioManager.AUDIOFOCUS_GAIN, isRecording = false)
+        assertEquals(InterruptionAction.ResumeAfterCall(restorePlayWhenReady = false, volume = 1.0f), callEnd)
+        assertFalse(policy.isDucked)
+        assertFalse(policy.wasSuppressedByTransientLoss)
+    }
+
+    @Test
+    fun `duck followed by transient loss and gain unmutes cleanly during active recording`() {
+        val duck = policy.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK, isRecording = true)
+        assertEquals(InterruptionAction.SetVolume(0.2f, isMutedRecording = false), duck)
+        assertTrue(policy.isDucked)
+
+        val callStart = policy.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT, isRecording = true)
+        assertEquals(InterruptionAction.SetVolume(0f, isMutedRecording = true), callStart)
+        assertFalse(policy.isDucked)
+        assertEquals(MuteReason.CALL, policy.muteReason)
+
+        val callEnd = policy.onAudioFocusChange(AudioManager.AUDIOFOCUS_GAIN, isRecording = true)
+        assertEquals(InterruptionAction.UnmuteAfterCall, callEnd)
+        assertFalse(policy.isDucked)
+        assertFalse(policy.isMutedRecording)
+        assertNull(policy.muteReason)
+    }
+
+    @Test
+    fun `user resume clears residual ducking for both normal playback and active recording`() {
+        policy.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK, isRecording = false)
+        assertTrue(policy.isDucked)
+
+        val normalResume = policy.onUserUnmuteOrResume()
+        assertEquals(InterruptionAction.SetVolume(1.0f, isMutedRecording = false), normalResume)
+        assertFalse(policy.isDucked)
+
+        policy.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK, isRecording = true)
+        assertTrue(policy.isDucked)
+
+        val recordingResume = policy.onUserUnmuteOrResume()
+        assertEquals(InterruptionAction.SetVolume(1.0f, isMutedRecording = false), recordingResume)
+        assertFalse(policy.isDucked)
+        assertFalse(policy.isMutedRecording)
+    }
+
+    @Test
+    fun `user resume after duck and transient loss clears suppression and restores full volume`() {
+        policy.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK, isRecording = false)
+        policy.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT, isRecording = false)
+        assertTrue(policy.wasSuppressedByTransientLoss)
+
+        val resume = policy.onUserUnmuteOrResume()
+        assertEquals(InterruptionAction.SetVolume(1.0f, isMutedRecording = false), resume)
+        assertFalse(policy.isDucked)
+        assertFalse(policy.wasSuppressedByTransientLoss)
+        assertFalse(policy.wasNoisyDuringCall)
+    }
+
+    @Test
+    fun `noisy event during BT to BT handoff does not pause normal playback`() {
+        val action = policy.onAudioBecomingNoisy(
+            isRecording = false,
+            isPlaybackActive = true,
+            hasActivePrivateExternalOutput = true
+        )
+        assertEquals(InterruptionAction.None, action)
+        assertFalse(policy.isMutedRecording)
+    }
+
+    @Test
+    fun `noisy event during BT to BT handoff does not mute active recording`() {
+        val action = policy.onAudioBecomingNoisy(
+            isRecording = true,
+            isPlaybackActive = true,
+            hasActivePrivateExternalOutput = true
+        )
+        assertEquals(InterruptionAction.None, action)
+        assertFalse(policy.isMutedRecording)
+        assertNull(policy.muteReason)
+    }
+
+    @Test
+    fun `noisy event during BT to BT handoff keeps already muted recording muted`() {
+        policy.onAudioBecomingNoisy(
+            isRecording = true,
+            isPlaybackActive = true,
+            hasActivePrivateExternalOutput = false
+        )
+        assertEquals(MuteReason.NOISY, policy.muteReason)
+
+        val handoffAction = policy.onAudioBecomingNoisy(
+            isRecording = true,
+            isPlaybackActive = true,
+            hasActivePrivateExternalOutput = true
+        )
+        assertEquals(InterruptionAction.None, handoffAction)
+        assertTrue(policy.isMutedRecording)
+        assertEquals(MuteReason.NOISY, policy.muteReason)
+    }
+
+    @Test
+    fun `noisy event during BT to BT handoff while in call preserves CALL mute reason`() {
+        policy.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT, isRecording = true)
+        assertEquals(MuteReason.CALL, policy.muteReason)
+
+        val handoffAction = policy.onAudioBecomingNoisy(
+            isRecording = true,
+            isPlaybackActive = true,
+            hasActivePrivateExternalOutput = true
+        )
+        assertEquals(InterruptionAction.None, handoffAction)
+        assertEquals(MuteReason.CALL, policy.muteReason)
+
+        val callEnd = policy.onAudioFocusChange(AudioManager.AUDIOFOCUS_GAIN, isRecording = true)
+        assertEquals(InterruptionAction.UnmuteAfterCall, callEnd)
+        assertFalse(policy.isMutedRecording)
+    }
+
+    @Test
+    fun `noisy event with speaker fallback preserves ADR-0006 pause and mute behavior`() {
+        val normalPause = policy.onAudioBecomingNoisy(
+            isRecording = false,
+            isPlaybackActive = true,
+            hasActivePrivateExternalOutput = false
+        )
+        assertEquals(
+            InterruptionAction.PausePlayback(invalidateSocket = true, abandonAudioFocus = true),
+            normalPause
+        )
+
+        val recordingMute = policy.onAudioBecomingNoisy(
+            isRecording = true,
+            isPlaybackActive = true,
+            hasActivePrivateExternalOutput = false
+        )
+        assertEquals(InterruptionAction.SetVolume(0f, isMutedRecording = true), recordingMute)
+        assertTrue(policy.isMutedRecording)
+        assertEquals(MuteReason.NOISY, policy.muteReason)
+    }
 }

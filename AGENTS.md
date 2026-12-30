@@ -111,7 +111,7 @@ Täiendavad reeglid:
 
 Local markdown issues under `.scratch/<feature-slug>/issues/`. See [docs/agents/issue-tracker.md](file:///c:/Users/margusra/AndroidStudioProjects/Kellraadio/docs/agents/issue-tracker.md).
 
-* **Kohustuslik sulgemisreegel**: kui teostad pileti või vertikaalse viilu kaustast `.scratch/<feature-slug>/issues/<NN>-<slug>.md`, siis pärast muudatuste verifitseerimist märgi piletifailis täidetud kriteeriumid (`- [x]`) ja uuenda päises `**Status:** completed` (vastavalt [docs/agents/issue-tracker.md](file:///c:/Users/margusra/AndroidStudioProjects/Kellraadio/docs/agents/issue-tracker.md) juhendile).
+* **Kohustuslik sulgemisreegel**: kui teostad pileti või vertikaalse viilu kaustast `.scratch/<feature-slug>/issues/<NN>-<slug>.md`, siis pärast muudatuste verifitseerimist (`./gradlew test`, `./gradlew assembleDebug`) märgi piletifailis täidetud kriteeriumid (`- [x]`), uuenda päises `**Status:** completed` (vastavalt [docs/agents/issue-tracker.md](file:///c:/Users/margusra/AndroidStudioProjects/Kellraadio/docs/agents/issue-tracker.md) juhendile) ning tee aktiivsele `feature/*` või `fix/*` harule puhas lokaalne commit, stagedes täpse failiteega **ainult** selle viilu muudetud/lisatud koodi-, testi- ja ADR-failid (mitte `.scratch/` ega teisi jälgimata või kasutaja pooleliolevaid faile; mitte pushida ega mergeda `master` harusse ilma kasutaja kinnituseta).
 
 ### Triage labels
 
