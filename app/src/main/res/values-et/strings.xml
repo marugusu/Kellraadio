@@ -12,6 +12,7 @@
     <string name="cat_favorites">Lemmikud</string>
     <string name="cat_my_stations">Minu jaamad</string>
     <string name="cat_all">Kõik</string>
+    <string name="cat_other">Muud</string>
 
     <!-- General Actions -->
     <string name="action_cancel">Loobu</string>

@@ -175,6 +175,7 @@
     <string name="cat_favorites">즐겨찾기</string>
     <string name="cat_my_stations">내 방송국</string>
     <string name="cat_all">전체</string>
+    <string name="cat_other">기타</string>
 
     <!-- Days of week -->
     <string name="day_mon">월</string>

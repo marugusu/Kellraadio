@@ -12,6 +12,7 @@
     <string name="cat_favorites">Favorites</string>
     <string name="cat_my_stations">My Stations</string>
     <string name="cat_all">All</string>
+    <string name="cat_other">Other</string>
 
     <!-- General Actions -->
     <string name="action_cancel">Cancel</string>
