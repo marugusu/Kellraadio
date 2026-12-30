@@ -12,6 +12,7 @@
     <string name="cat_favorites">Favorites</string>
     <string name="cat_my_stations">My Stations</string>
     <string name="cat_all">All</string>
+    <string name="cat_other">Other</string>
 
     <!-- General Actions -->
     <string name="action_cancel">Cancel</string>
@@ -107,8 +108,14 @@
     <string name="settings_group_radio">Radio &amp; Channels</string>
     <string name="settings_refresh">Refresh stations</string>
     <string name="settings_refresh_desc">Download latest channel list from server</string>
-    <string name="settings_hide_remote">Hide curated stations</string>
-    <string name="settings_hide_remote_desc">Only show user-added stations</string>
+    <string name="settings_curated_stations">Curated stations</string>
+    <string name="settings_curated_stations_desc">Choose which countries\' curated stations are shown</string>
+    <string name="settings_curated_scope_all">All countries</string>
+    <string name="settings_curated_scope_all_desc">Show curated stations from every country</string>
+    <string name="settings_curated_scope_single_country_header">Single country</string>
+    <string name="settings_curated_country_station_count">%1$d stations</string>
+    <string name="settings_curated_scope_hidden">Hidden</string>
+    <string name="settings_curated_scope_hidden_desc">Only show user-added stations</string>
     <string name="settings_reset_order">Reset favorites channel order</string>
     <string name="settings_reset_order_desc">Restore original sorting of favorite channels</string>
     <string name="reset_order_confirm_title">Reset order?</string>
@@ -303,9 +310,11 @@
     <string name="empty_stations_title">No stations found</string>
     <string name="empty_stations_desc">Add your first station or refresh the curated list.</string>
     <string name="empty_stations_hidden_desc">Curated stations are hidden and you have no user stations yet.</string>
+    <string name="empty_stations_country_desc">No curated stations found for %1$s and you have no user stations yet.</string>
     <string name="empty_favorites">No favorites yet.\nLong-press a station to mark it as favorite.</string>
     <string name="empty_my_stations">You have no user stations yet.</string>
     <string name="action_show_curated">Show curated stations</string>
+    <string name="action_show_all_countries">Show all countries</string>
     <string name="cd_move_top">Move to top</string>
     <string name="cd_move_up">Move up</string>
     <string name="cd_move_down">Move down</string>

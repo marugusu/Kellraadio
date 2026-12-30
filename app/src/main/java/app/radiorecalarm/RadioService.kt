@@ -348,7 +348,7 @@ class RadioService : Service() {
 
     private fun changeStation(offset: Int) {
         currentCategory = prefs.getString("last_category", currentCategory) ?: currentCategory
-        val hideCuratedStations = prefs.getBoolean("hide_remote_stations", false)
+        val curatedScope = CuratedStationScope.load(prefs)
         val selectedSubCategories = prefs.getStringSet("last_sub_categories", emptySet()) ?: emptySet()
         val lastSelectedId = prefs.getInt("last_selected_id", -1)
 
@@ -369,9 +369,23 @@ class RadioService : Service() {
         } else {
             -1
         }
+        if (curatedScope is CuratedStationScope.SingleCountry) {
+            val effectiveCategory = StationNavigationPolicy.resolveEffectiveCategoryForSingleCountry(
+                allStations = allStations,
+                scope = curatedScope,
+                selectedCategory = currentCategory,
+                currentStationId = activeStationId,
+                currentStationName = currentStationName,
+                currentStreamUrl = currentStreamUrl
+            )
+            if (effectiveCategory != currentCategory) {
+                currentCategory = effectiveCategory
+                prefs.edit().putString("last_category", effectiveCategory).apply()
+            }
+        }
         val nextStation = StationNavigationPolicy.resolveAdjacentStation(
             allStations = allStations,
-            hideCuratedStations = hideCuratedStations,
+            curatedScope = curatedScope,
             selectedCategory = currentCategory,
             selectedSubCategories = selectedSubCategories,
             currentStationId = activeStationId,

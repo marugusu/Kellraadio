@@ -6,6 +6,7 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -50,8 +51,10 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import app.radiorecalarm.CuratedStationScope
 import app.radiorecalarm.R
 import app.radiorecalarm.RadioStation
+import app.radiorecalarm.SingleCountryStationSections
 import app.radiorecalarm.StationListFilter
 import app.radiorecalarm.getCachedCountryDisplayName
 import app.radiorecalarm.getFlagEmoji
@@ -68,16 +71,17 @@ fun StationList(
     selectedStationId: Int,
     playbackState: StationPlaybackState,
     isInitiallyLoading: Boolean,
-    hideCuratedStations: Boolean,
+    curatedScope: CuratedStationScope,
     columnCountPortrait: Int,
     columnCountLandscape: Int,
     showFlags: Boolean,
     onCategorySelect: (String) -> Unit,
     onSubCategoryToggle: (String) -> Unit,
     onStationSelect: (RadioStation) -> Unit,
+    onSectionedStationSelect: (RadioStation, app.radiorecalarm.StationSectionId) -> Unit = { station, _ -> onStationSelect(station) },
     onStationLongClick: (RadioStation) -> Unit,
     onAddStationClick: () -> Unit,
-    onShowCuratedClick: () -> Unit,
+    onShowAllCountriesClick: () -> Unit,
     onColumnCountChange: (Int) -> Unit = {},
     isReorderMode: Boolean = false,
     onEnterReorderMode: () -> Unit = {},
@@ -111,18 +115,60 @@ fun StationList(
         }
     }
 
-    if (isInitiallyLoading && stations.isEmpty() && !hideCuratedStations) {
+    if (isInitiallyLoading && stations.isEmpty() && !curatedScope.isHidden) {
         Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
         }
         return
     }
 
+    // Landscape (player on left): start = 0.dp, kuna MainActivity-s on juba end = 12.dp. Kokku 12.dp.
+    // Landscape (player on right): start = 12.dp ja end = 12.dp tasakaalustatud vahedeks.
+    val listPadding = when {
+        !isLandscape -> PaddingValues(horizontal = 16.dp)
+        landscapePlayerOnRight -> PaddingValues(horizontal = 12.dp)
+        else -> PaddingValues(start = 0.dp, end = 12.dp)
+    }
+
+    if (curatedScope is CuratedStationScope.SingleCountry) {
+        val sectionLayout = remember(stations, curatedScope) {
+            SingleCountryStationSections.build(stations, curatedScope)
+        }
+        if (stations.isEmpty() || sectionLayout.sections.isEmpty()) {
+            StationListEmptyState(
+                curatedScope = curatedScope,
+                onAddStationClick = onAddStationClick,
+                onShowAllCountriesClick = onShowAllCountriesClick,
+                modifier = modifier
+            )
+            return
+        }
+        SingleCountryStationList(
+            sectionLayout = sectionLayout,
+            countryCode = curatedScope.countryCode,
+            selectedStationId = selectedStationId,
+            preferFavoritesSection = selectedCategory == StationListFilter.CATEGORY_FAVORITES,
+            playbackState = playbackState,
+            columnCount = currentCols,
+            showFlags = showFlags,
+            listPadding = listPadding,
+            isReorderMode = isReorderMode,
+            onStationSelect = onSectionedStationSelect,
+            onStationLongClick = onStationLongClick,
+            onColumnCountChange = onColumnCountChange,
+            onEnterReorderMode = onEnterReorderMode,
+            onExitReorderMode = onExitReorderMode,
+            onSaveFavoritesOrder = onSaveFavoritesOrder,
+            modifier = modifier
+        )
+        return
+    }
+
     if (stations.isEmpty() || categories.isEmpty()) {
         StationListEmptyState(
-            hideCuratedStations = hideCuratedStations,
+            curatedScope = curatedScope,
             onAddStationClick = onAddStationClick,
-            onShowCuratedClick = onShowCuratedClick,
+            onShowAllCountriesClick = onShowAllCountriesClick,
             modifier = modifier
         )
         return
@@ -164,72 +210,13 @@ fun StationList(
         }
     }
 
-    // Landscape (player on left): start = 0.dp, kuna MainActivity-s on juba end = 12.dp. Kokku 12.dp.
-    // Landscape (player on right): start = 12.dp ja end = 12.dp tasakaalustatud vahedeks.
-    val listPadding = when {
-        !isLandscape -> PaddingValues(horizontal = 16.dp)
-        landscapePlayerOnRight -> PaddingValues(horizontal = 12.dp)
-        else -> PaddingValues(start = 0.dp, end = 12.dp)
-    }
-    var showColumnMenu by remember { mutableStateOf(false) }
-
     Column(modifier = modifier.fillMaxSize().padding(listPadding)) {
         Spacer(modifier = Modifier.height(10.dp))
 
         // RIDA 1: Ühtne tuuneri-riba (või järjestusrežiimi banner)
         val activeReorderMode = isReorderMode && selectedCategory == StationListFilter.CATEGORY_FAVORITES
         if (activeReorderMode) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(34.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
-                    .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f), RoundedCornerShape(8.dp))
-                    .padding(start = 10.dp, end = 4.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(
-                    imageVector = Icons.Default.DragIndicator,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(16.dp)
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = stringResource(R.string.reorder_mode_hint),
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Surface(
-                    modifier = Modifier
-                        .height(26.dp)
-                        .clip(RoundedCornerShape(6.dp))
-                        .clickable {
-                            view.performHapticTap()
-                            onExitReorderMode()
-                        },
-                    shape = RoundedCornerShape(6.dp),
-                    color = MaterialTheme.colorScheme.primary
-                ) {
-                    Box(
-                        modifier = Modifier.padding(horizontal = 12.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = stringResource(R.string.action_done),
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.Black
-                        )
-                    }
-                }
-            }
+            ReorderModeBanner(onDone = onExitReorderMode)
         } else {
             Row(
                 modifier = Modifier
@@ -270,122 +257,14 @@ fun StationList(
                 Spacer(modifier = Modifier.width(6.dp))
 
                 if (selectedCategory == StationListFilter.CATEGORY_FAVORITES && stations.count { it.isFavorite } > 1) {
-                    val reorderInteraction = remember { MutableInteractionSource() }
-                    val reorderFocused by reorderInteraction.collectIsFocusedAsState()
-                    Surface(
-                        modifier = Modifier
-                            .size(32.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .focusable(interactionSource = reorderInteraction)
-                            .clickable {
-                                view.performHapticTap()
-                                onEnterReorderMode()
-                            },
-                        shape = RoundedCornerShape(8.dp),
-                        color = if (reorderFocused) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
-                        border = BorderStroke(
-                            1.dp,
-                            if (reorderFocused) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
-                        )
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Default.SwapVert,
-                                contentDescription = stringResource(R.string.action_reorder),
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
-                    }
+                    ReorderModeButton(onClick = onEnterReorderMode)
                     Spacer(modifier = Modifier.width(6.dp))
                 }
 
-                Box {
-                    val switcherInteraction = remember { MutableInteractionSource() }
-                    val switcherFocused by switcherInteraction.collectIsFocusedAsState()
-                    Surface(
-                        modifier = Modifier
-                            .height(32.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .focusable(interactionSource = switcherInteraction)
-                            .clickable {
-                                view.performHapticTap()
-                                showColumnMenu = true
-                            },
-                        shape = RoundedCornerShape(8.dp),
-                        color = if (switcherFocused) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
-                        border = BorderStroke(
-                            1.dp,
-                            if (switcherFocused) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
-                        )
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Icon(
-                                imageVector = if (currentCols == 1) Icons.AutoMirrored.Filled.ViewList else Icons.Default.GridView,
-                                contentDescription = stringResource(R.string.cd_layout_view),
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(15.dp)
-                            )
-                            Text(
-                                text = currentCols.toString(),
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-                    }
-
-                    DropdownMenu(
-                        expanded = showColumnMenu,
-                        onDismissRequest = { showColumnMenu = false },
-                        containerColor = MaterialTheme.colorScheme.surface
-                    ) {
-                        (1..6).forEach { count ->
-                            val isOptionSelected = count == currentCols
-                            val optionText = if (count == 1) {
-                                stringResource(R.string.view_mode_list)
-                            } else {
-                                stringResource(R.string.view_columns_option, count)
-                            }
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        text = optionText,
-                                        fontWeight = if (isOptionSelected) FontWeight.Bold else FontWeight.Medium,
-                                        color = if (isOptionSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-                                    )
-                                },
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = if (count == 1) Icons.AutoMirrored.Filled.ViewList else Icons.Default.GridView,
-                                        contentDescription = null,
-                                        tint = if (isOptionSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                },
-                                trailingIcon = if (isOptionSelected) {
-                                    {
-                                        Icon(
-                                            imageVector = Icons.Default.Check,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                    }
-                                } else null,
-                                onClick = {
-                                    view.performHapticTap()
-                                    onColumnCountChange(count)
-                                    showColumnMenu = false
-                                }
-                            )
-                        }
-                    }
-                }
+                ColumnCountSelector(
+                    currentCols = currentCols,
+                    onColumnCountChange = onColumnCountChange
+                )
             }
         }
 
@@ -580,6 +459,210 @@ fun StationList(
     }
 }
 
+@Composable
+internal fun ReorderModeBanner(
+    onDone: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val view = LocalView.current
+    val doneInteraction = remember { MutableInteractionSource() }
+    val doneFocused by doneInteraction.collectIsFocusedAsState()
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(34.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
+            .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f), RoundedCornerShape(8.dp))
+            .padding(start = 10.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = Icons.Default.DragIndicator,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(16.dp)
+        )
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(
+            text = stringResource(R.string.reorder_mode_hint),
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+        Spacer(modifier = Modifier.width(8.dp))
+        Surface(
+            modifier = Modifier
+                .height(26.dp)
+                .clip(RoundedCornerShape(6.dp))
+                .clickable(
+                    interactionSource = doneInteraction,
+                    indication = LocalIndication.current,
+                    onClick = {
+                        view.performHapticTap()
+                        onDone()
+                    }
+                ),
+            shape = RoundedCornerShape(6.dp),
+            color = MaterialTheme.colorScheme.primary,
+            border = if (doneFocused) BorderStroke(1.5.dp, MaterialTheme.colorScheme.onSurface) else null
+        ) {
+            Box(
+                modifier = Modifier.padding(horizontal = 12.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = stringResource(R.string.action_done),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.Black
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun ReorderModeButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val view = LocalView.current
+    val reorderInteraction = remember { MutableInteractionSource() }
+    val reorderFocused by reorderInteraction.collectIsFocusedAsState()
+    Surface(
+        modifier = modifier
+            .size(32.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .clickable(
+                interactionSource = reorderInteraction,
+                indication = LocalIndication.current,
+                onClick = {
+                    view.performHapticTap()
+                    onClick()
+                }
+            ),
+        shape = RoundedCornerShape(8.dp),
+        color = if (reorderFocused) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+        border = BorderStroke(
+            if (reorderFocused) 1.5.dp else 1.dp,
+            if (reorderFocused) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
+        )
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = Icons.Default.SwapVert,
+                contentDescription = stringResource(R.string.action_reorder),
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(16.dp)
+            )
+        }
+    }
+}
+
+@Composable
+internal fun ColumnCountSelector(
+    currentCols: Int,
+    onColumnCountChange: (Int) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val view = LocalView.current
+    var showColumnMenu by remember { mutableStateOf(false) }
+
+    Box(modifier = modifier) {
+        val switcherInteraction = remember { MutableInteractionSource() }
+        val switcherFocused by switcherInteraction.collectIsFocusedAsState()
+        Surface(
+            modifier = Modifier
+                .height(32.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .clickable(
+                    interactionSource = switcherInteraction,
+                    indication = LocalIndication.current,
+                    onClick = {
+                        view.performHapticTap()
+                        showColumnMenu = true
+                    }
+                ),
+            shape = RoundedCornerShape(8.dp),
+            color = if (switcherFocused) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+            border = BorderStroke(
+                if (switcherFocused) 1.5.dp else 1.dp,
+                if (switcherFocused) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
+            )
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Icon(
+                    imageVector = if (currentCols == 1) Icons.AutoMirrored.Filled.ViewList else Icons.Default.GridView,
+                    contentDescription = stringResource(R.string.cd_layout_view),
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(15.dp)
+                )
+                Text(
+                    text = currentCols.toString(),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
+        }
+
+        DropdownMenu(
+            expanded = showColumnMenu,
+            onDismissRequest = { showColumnMenu = false },
+            containerColor = MaterialTheme.colorScheme.surface
+        ) {
+            (1..6).forEach { count ->
+                val isOptionSelected = count == currentCols
+                val optionText = if (count == 1) {
+                    stringResource(R.string.view_mode_list)
+                } else {
+                    stringResource(R.string.view_columns_option, count)
+                }
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            text = optionText,
+                            fontWeight = if (isOptionSelected) FontWeight.Bold else FontWeight.Medium,
+                            color = if (isOptionSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = if (count == 1) Icons.AutoMirrored.Filled.ViewList else Icons.Default.GridView,
+                            contentDescription = null,
+                            tint = if (isOptionSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    },
+                    trailingIcon = if (isOptionSelected) {
+                        {
+                            Icon(
+                                imageVector = Icons.Default.Check,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    } else null,
+                    onClick = {
+                        view.performHapticTap()
+                        onColumnCountChange(count)
+                        showColumnMenu = false
+                    }
+                )
+            }
+        }
+    }
+}
+
 /**
  * Primary tuner band selector tab with unified Titanium & Amber styling.
  */
@@ -719,9 +802,9 @@ private fun SubFilterPill(
 
 @Composable
 private fun StationListEmptyState(
-    hideCuratedStations: Boolean,
+    curatedScope: CuratedStationScope,
     onAddStationClick: () -> Unit,
-    onShowCuratedClick: () -> Unit,
+    onShowAllCountriesClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -738,10 +821,16 @@ private fun StationListEmptyState(
             textAlign = TextAlign.Center
         )
         Spacer(modifier = Modifier.height(8.dp))
+        val descriptionText = when (curatedScope) {
+            CuratedStationScope.Hidden -> stringResource(R.string.empty_stations_hidden_desc)
+            is CuratedStationScope.SingleCountry -> {
+                val countryLabel = "${getFlagEmoji(curatedScope.countryCode)} ${getCachedCountryDisplayName(curatedScope.countryCode)}".trim()
+                stringResource(R.string.empty_stations_country_desc, countryLabel)
+            }
+            CuratedStationScope.AllCountries -> stringResource(R.string.empty_stations_desc)
+        }
         Text(
-            text = stringResource(
-                if (hideCuratedStations) R.string.empty_stations_hidden_desc else R.string.empty_stations_desc
-            ),
+            text = descriptionText,
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center
@@ -753,13 +842,18 @@ private fun StationListEmptyState(
         ) {
             Text(stringResource(R.string.add_station))
         }
-        if (hideCuratedStations) {
+        if (curatedScope != CuratedStationScope.AllCountries) {
             Spacer(modifier = Modifier.height(8.dp))
             OutlinedButton(
-                onClick = onShowCuratedClick,
+                onClick = onShowAllCountriesClick,
                 shape = RoundedCornerShape(8.dp)
             ) {
-                Text(stringResource(R.string.action_show_curated))
+                Text(
+                    stringResource(
+                        if (curatedScope.isHidden) R.string.action_show_curated
+                        else R.string.action_show_all_countries
+                    )
+                )
             }
         }
     }
@@ -784,7 +878,7 @@ private fun StationListPreview() {
             selectedStationId = 2,
             playbackState = StationPlaybackState.PLAYING,
             isInitiallyLoading = false,
-            hideCuratedStations = false,
+            curatedScope = CuratedStationScope.AllCountries,
             columnCountPortrait = 3,
             columnCountLandscape = 3,
             showFlags = true,
@@ -793,7 +887,7 @@ private fun StationListPreview() {
             onStationSelect = {},
             onStationLongClick = {},
             onAddStationClick = {},
-            onShowCuratedClick = {}
+            onShowAllCountriesClick = {}
         )
     }
 }

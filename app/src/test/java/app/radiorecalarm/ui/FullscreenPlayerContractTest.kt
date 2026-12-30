@@ -1,5 +1,6 @@
 package app.radiorecalarm.ui
 
+import app.radiorecalarm.CuratedStationScope
 import app.radiorecalarm.RadioStation
 import app.radiorecalarm.SongAdditionalInfo
 import org.junit.Assert.assertEquals
@@ -107,6 +108,105 @@ class FullscreenPlayerContractTest {
         assertFalse(playback.radioControls!!.canRecord)
         assertFalse(playback.radioControls!!.canOpenSleepTimer)
         assertTrue(playback.radioControls!!.canOpenAlarm)
+    }
+
+    @Test
+    fun `buildRadioFullscreenPlaybackState respects curatedStationsScope for skip and alarm`() {
+        val eeStation = RadioStation(
+            id = 1,
+            name = "Vikerraadio",
+            url = "https://stream/viker",
+            countryCode = "EE"
+        )
+        val fiStation = RadioStation(
+            id = 2,
+            name = "Yle 1",
+            url = "https://stream/yle1",
+            countryCode = "FI"
+        )
+        val stateEmptyCountry = MainUiState(
+            isPlaying = true,
+            selectedStationId = 1,
+            activeStationName = "Vikerraadio",
+            activeStreamUrl = "https://stream/viker",
+            stations = listOf(eeStation, fiStation),
+            selectedCategory = "All",
+            curatedStationsScope = CuratedStationScope.SingleCountry("LV")
+        )
+
+        val playbackEmpty = buildRadioFullscreenPlaybackState(
+            state = stateEmptyCountry,
+            selectedStation = eeStation,
+            effectivePlayerStatus = "Mängib",
+            alarmInfo = null,
+            alarmDays = emptySet()
+        )
+        assertFalse(playbackEmpty.canSkipPrevious)
+        assertFalse(playbackEmpty.canSkipNext)
+        assertFalse(playbackEmpty.radioControls!!.canOpenAlarm)
+
+        val stateSingleEe = stateEmptyCountry.copy(
+            curatedStationsScope = CuratedStationScope.SingleCountry("EE")
+        )
+        val playbackSingleEe = buildRadioFullscreenPlaybackState(
+            state = stateSingleEe,
+            selectedStation = eeStation,
+            effectivePlayerStatus = "Mängib",
+            alarmInfo = null,
+            alarmDays = emptySet()
+        )
+        assertFalse(playbackSingleEe.canSkipPrevious)
+        assertFalse(playbackSingleEe.canSkipNext)
+        assertTrue(playbackSingleEe.radioControls!!.canOpenAlarm)
+    }
+
+    @Test
+    fun `buildRadioFullscreenPlaybackState respects single country Favorites vs Sections skip eligibility`() {
+        val favStation = RadioStation(
+            id = 1,
+            name = "Vikerraadio",
+            url = "https://stream/viker",
+            countryCode = "EE",
+            category = "ERR",
+            isFavorite = true,
+            favoriteOrder = 1
+        )
+        val nonFavStation = RadioStation(
+            id = 2,
+            name = "Raadio 2",
+            url = "https://stream/r2",
+            countryCode = "EE",
+            category = "ERR",
+            isFavorite = false
+        )
+        val baseState = MainUiState(
+            isPlaying = true,
+            selectedStationId = favStation.id,
+            activeStationName = favStation.name,
+            activeStreamUrl = favStation.url,
+            stations = listOf(favStation, nonFavStation),
+            curatedStationsScope = CuratedStationScope.SingleCountry("EE")
+        )
+
+        val favoritesMode = buildRadioFullscreenPlaybackState(
+            state = baseState.copy(selectedCategory = "Favorites"),
+            selectedStation = favStation,
+            effectivePlayerStatus = "Mängib",
+            alarmInfo = null,
+            alarmDays = emptySet()
+        )
+        assertFalse(favoritesMode.canSkipPrevious)
+        assertFalse(favoritesMode.canSkipNext)
+
+        val sectionsMode = buildRadioFullscreenPlaybackState(
+            state = baseState.copy(selectedCategory = "All"),
+            selectedStation = favStation,
+            effectivePlayerStatus = "Mängib",
+            alarmInfo = null,
+            alarmDays = emptySet()
+        )
+        assertTrue(sectionsMode.canSkipPrevious)
+        assertTrue(sectionsMode.canSkipNext)
     }
 
     @Test

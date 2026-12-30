@@ -3,6 +3,7 @@ package app.radiorecalarm.ui
 import app.radiorecalarm.AppConfig
 import app.radiorecalarm.RadioStation
 import app.radiorecalarm.SongAdditionalInfo
+import app.radiorecalarm.StationListFilter
 import app.radiorecalarm.StationNavigationPolicy
 import java.util.Calendar
 import java.util.Locale
@@ -108,13 +109,17 @@ internal fun buildRadioFullscreenPlaybackState(
 ): FullscreenPlaybackState {
     val canSkip = StationNavigationPolicy.canSkipStation(
         allStations = state.stations,
-        hideCuratedStations = state.hideRemoteStations,
+        curatedScope = state.curatedStationsScope,
         selectedCategory = state.selectedCategory,
         selectedSubCategories = state.selectedSubCategories,
         currentStationId = state.selectedStationId,
         currentStationName = state.activeStationName,
         currentStreamUrl = state.activeStreamUrl
     )
+    val hasVisibleStations = StationListFilter.visibleStations(
+        state.stations,
+        state.curatedStationsScope
+    ).isNotEmpty()
     return FullscreenPlaybackState(
         isPlaying = state.isPlaying,
         playbackStatusLabel = effectivePlayerStatus,
@@ -142,7 +147,7 @@ internal fun buildRadioFullscreenPlaybackState(
             nextAlarmTimeMillis = alarmInfo?.first,
             nextAlarmStationName = alarmInfo?.second,
             nextAlarmDays = alarmDays,
-            canOpenAlarm = state.stations.isNotEmpty() || alarmInfo != null
+            canOpenAlarm = hasVisibleStations || alarmInfo != null
         )
     )
 }

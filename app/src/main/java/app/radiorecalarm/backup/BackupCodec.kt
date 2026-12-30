@@ -3,6 +3,7 @@ package app.radiorecalarm.backup
 import android.content.SharedPreferences
 import app.radiorecalarm.Alarm
 import app.radiorecalarm.AppConfig
+import app.radiorecalarm.CuratedStationScope
 import app.radiorecalarm.RadioStation
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -56,6 +57,7 @@ data class BackupSettings(
     val colsLandscape: Int? = null,
     val showFlags: Boolean? = null,
     val hideRemoteStations: Boolean? = null,
+    val curatedStationsScope: String? = null,
     val widgetTransparency: Float? = null,
     val continuousRecording: Boolean? = null,
     val minTrackDurationSeconds: Long? = null,
@@ -67,13 +69,16 @@ data class SanitizedBackupSettings(
     val colsPortrait: Int,
     val colsLandscape: Int,
     val showFlags: Boolean,
-    val hideRemoteStations: Boolean,
+    val curatedStationsScope: CuratedStationScope,
     val widgetTransparency: Float,
     val continuousRecording: Boolean,
     val minTrackDurationSeconds: Long,
     val preRollSeconds: Long,
     val postRollSeconds: Long
-)
+) {
+    val hideRemoteStations: Boolean
+        get() = curatedStationsScope.isHidden
+}
 
 data class PendingBackupImport(
     val data: BackupData
@@ -170,11 +175,13 @@ object BackupCodec {
     }
 
     fun readSettingsFromPrefs(prefs: SharedPreferences): BackupSettings {
+        val scope = CuratedStationScope.load(prefs)
         return BackupSettings(
             colsPortrait = prefs.getInt("cols_portrait", DEFAULT_COLS).coerceIn(MIN_COLS, MAX_COLS),
             colsLandscape = prefs.getInt("cols_landscape", DEFAULT_COLS).coerceIn(MIN_COLS, MAX_COLS),
             showFlags = prefs.getBoolean("show_flags", true),
-            hideRemoteStations = prefs.getBoolean("hide_remote_stations", false),
+            hideRemoteStations = scope.isHidden,
+            curatedStationsScope = scope.toStorageValue(),
             widgetTransparency = prefs.getFloat("widget_transparency", DEFAULT_WIDGET_TRANSPARENCY)
                 .let { if (it.isNaN()) DEFAULT_WIDGET_TRANSPARENCY else it.coerceIn(0f, 1f) },
             continuousRecording = prefs.getBoolean(AppConfig.Recording.PREF_CONTINUOUS_RECORDING, false),
@@ -190,12 +197,17 @@ object BackupCodec {
     fun sanitizeSettings(raw: BackupSettings, fallback: BackupSettings): SanitizedBackupSettings {
         val rawTransparency = raw.widgetTransparency ?: fallback.widgetTransparency ?: DEFAULT_WIDGET_TRANSPARENCY
         val safeTransparency = if (rawTransparency.isNaN()) DEFAULT_WIDGET_TRANSPARENCY else rawTransparency.coerceIn(0f, 1f)
+        val resolvedScope = CuratedStationScope.fromStorageValue(raw.curatedStationsScope)
+            ?: raw.hideRemoteStations?.let(CuratedStationScope::fromLegacyHideFlag)
+            ?: CuratedStationScope.fromStorageValue(fallback.curatedStationsScope)
+            ?: fallback.hideRemoteStations?.let(CuratedStationScope::fromLegacyHideFlag)
+            ?: CuratedStationScope.AllCountries
 
         return SanitizedBackupSettings(
             colsPortrait = (raw.colsPortrait ?: fallback.colsPortrait ?: DEFAULT_COLS).coerceIn(MIN_COLS, MAX_COLS),
             colsLandscape = (raw.colsLandscape ?: fallback.colsLandscape ?: DEFAULT_COLS).coerceIn(MIN_COLS, MAX_COLS),
             showFlags = raw.showFlags ?: fallback.showFlags ?: true,
-            hideRemoteStations = raw.hideRemoteStations ?: fallback.hideRemoteStations ?: false,
+            curatedStationsScope = resolvedScope,
             widgetTransparency = safeTransparency,
             continuousRecording = raw.continuousRecording ?: fallback.continuousRecording ?: false,
             minTrackDurationSeconds = (raw.minTrackDurationSeconds ?: fallback.minTrackDurationSeconds ?: AppConfig.Recording.MIN_DURATION_SECONDS)
@@ -212,7 +224,8 @@ object BackupCodec {
             .putInt("cols_portrait", settings.colsPortrait)
             .putInt("cols_landscape", settings.colsLandscape)
             .putBoolean("show_flags", settings.showFlags)
-            .putBoolean("hide_remote_stations", settings.hideRemoteStations)
+            .putString(CuratedStationScope.PREF_KEY, settings.curatedStationsScope.toStorageValue())
+            .putBoolean(CuratedStationScope.LEGACY_PREF_HIDE_REMOTE, settings.curatedStationsScope.isHidden)
             .putFloat("widget_transparency", settings.widgetTransparency)
             .putBoolean(AppConfig.Recording.PREF_CONTINUOUS_RECORDING, settings.continuousRecording)
             .putLong(AppConfig.Recording.PREF_MIN_DURATION_SECONDS, settings.minTrackDurationSeconds)

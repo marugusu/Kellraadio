@@ -1,6 +1,7 @@
 package app.radiorecalarm.ui
 
 import app.radiorecalarm.Alarm
+import app.radiorecalarm.CuratedStationScope
 import app.radiorecalarm.RadioFilterItem
 import app.radiorecalarm.RadioStation
 import app.radiorecalarm.SongAdditionalInfo
@@ -46,7 +47,7 @@ data class MainUiState(
     val landscapePlayerOnRight: Boolean = false,
     val showClock: Boolean = false,
     val widgetTransparency: Float = 0.25f,
-    val hideRemoteStations: Boolean = false,
+    val curatedStationsScope: CuratedStationScope = CuratedStationScope.AllCountries,
     val continuousRecording: Boolean = false,
     val minTrackDurationSeconds: Long = app.radiorecalarm.AppConfig.Recording.MIN_DURATION_SECONDS,
     val preRollSeconds: Long = app.radiorecalarm.AppConfig.Recording.PRE_ROLL_SECONDS,
