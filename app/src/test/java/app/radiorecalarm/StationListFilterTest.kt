@@ -62,28 +62,57 @@ class StationListFilterTest {
     )
 
     @Test
-    fun visibleStations_respectsHideCuratedFlag() {
-        val allVisible = StationListFilter.visibleStations(sampleStations, hideCuratedStations = false)
+    fun visibleStations_respectsCuratedScope() {
+        val allVisible = StationListFilter.visibleStations(sampleStations, CuratedStationScope.AllCountries)
         assertEquals(5, allVisible.size)
 
-        val userOnly = StationListFilter.visibleStations(sampleStations, hideCuratedStations = true)
+        val userOnly = StationListFilter.visibleStations(sampleStations, CuratedStationScope.Hidden)
         assertEquals(listOf(4, 5), userOnly.map { it.id })
+
+        val eeCuratedPlusAllUsers = StationListFilter.visibleStations(
+            sampleStations,
+            CuratedStationScope.SingleCountry("EE")
+        )
+        assertEquals(listOf(1, 2, 4, 5), eeCuratedPlusAllUsers.map { it.id })
+    }
+
+    @Test
+    fun visibleStations_singleCountryKeepsAllUserStationsAndHidesOtherCuratedFavoritesNonDestructively() {
+        val stations = listOf(
+            RadioStation(id = 1, name = "Vikerraadio", url = "https://ee/v", countryCode = "EE", isFavorite = true, favoriteOrder = 2),
+            RadioStation(id = 2, name = "Yle 1", url = "https://fi/1", countryCode = "FI", isFavorite = true, favoriteOrder = 1),
+            RadioStation(id = 3, name = "My German", url = "https://de/my", countryCode = "DE", isUserStation = true, isFavorite = true, favoriteOrder = 3),
+            RadioStation(id = 4, name = "My No Country", url = "https://x/my", countryCode = "", isUserStation = true, isFavorite = false)
+        )
+
+        val eeVisible = StationListFilter.visibleStations(stations, CuratedStationScope.SingleCountry("EE"))
+        assertEquals(listOf(1, 3, 4), eeVisible.map { it.id })
+
+        val eeFavs = StationListFilter.filterAndSortStations(eeVisible, StationListFilter.CATEGORY_FAVORITES)
+        assertEquals(listOf(1, 3), eeFavs.map { it.id })
+
+        // Switching back to AllCountries restores FI favorite with star and original favoriteOrder intact
+        val restoredVisible = StationListFilter.visibleStations(stations, CuratedStationScope.AllCountries)
+        val restoredFavs = StationListFilter.filterAndSortStations(restoredVisible, StationListFilter.CATEGORY_FAVORITES)
+        assertEquals(listOf(2, 1, 3), restoredFavs.map { it.id })
+        assertTrue(restoredFavs.first().isFavorite)
+        assertEquals(1, restoredFavs.first().favoriteOrder)
     }
 
     @Test
     fun buildMainCategories_handlesEmptyFavoritesMyCountriesAndHideCurated() {
-        assertEquals(emptyList<String>(), StationListFilter.buildMainCategories(emptyList(), false))
+        assertEquals(emptyList<String>(), StationListFilter.buildMainCategories(emptyList(), CuratedStationScope.AllCountries))
 
-        val categoriesAll = StationListFilter.buildMainCategories(sampleStations, hideCuratedStations = false)
+        val categoriesAll = StationListFilter.buildMainCategories(sampleStations, CuratedStationScope.AllCountries)
         assertEquals(listOf("Favorites", "My", "EE", "FI", "All"), categoriesAll)
 
-        val userOnlyStations = StationListFilter.visibleStations(sampleStations, hideCuratedStations = true)
-        val categoriesHidden = StationListFilter.buildMainCategories(userOnlyStations, hideCuratedStations = true)
+        val userOnlyStations = StationListFilter.visibleStations(sampleStations, CuratedStationScope.Hidden)
+        val categoriesHidden = StationListFilter.buildMainCategories(userOnlyStations, CuratedStationScope.Hidden)
         assertEquals(listOf("Favorites", "My", "EE"), categoriesHidden)
         assertFalse(categoriesHidden.contains("All"))
 
         val curatedNoFavs = sampleStations.filter { !it.isUserStation }.map { it.copy(isFavorite = false) }
-        val categoriesCurated = StationListFilter.buildMainCategories(curatedNoFavs, hideCuratedStations = false)
+        val categoriesCurated = StationListFilter.buildMainCategories(curatedNoFavs, CuratedStationScope.AllCountries)
         assertEquals(listOf("EE", "FI", "All"), categoriesCurated)
     }
 

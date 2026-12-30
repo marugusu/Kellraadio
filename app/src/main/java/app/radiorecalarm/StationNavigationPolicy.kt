@@ -32,14 +32,14 @@ internal object StationNavigationPolicy {
 
     fun resolveNavigationList(
         allStations: List<RadioStation>,
-        hideCuratedStations: Boolean,
+        curatedScope: CuratedStationScope,
         selectedCategory: String,
         selectedSubCategories: Set<String> = emptySet(),
         currentStationId: Int = -1,
         currentStationName: String = "",
         currentStreamUrl: String = ""
     ): List<RadioStation> {
-        val visibleStations = StationListFilter.visibleStations(allStations, hideCuratedStations)
+        val visibleStations = StationListFilter.visibleStations(allStations, curatedScope)
         if (visibleStations.isEmpty()) return emptyList()
 
         val filteredList = StationListFilter.filterAndSortStations(
@@ -65,7 +65,7 @@ internal object StationNavigationPolicy {
 
     fun resolveAdjacentStation(
         allStations: List<RadioStation>,
-        hideCuratedStations: Boolean,
+        curatedScope: CuratedStationScope,
         selectedCategory: String,
         selectedSubCategories: Set<String> = emptySet(),
         currentStationId: Int = -1,
@@ -76,7 +76,7 @@ internal object StationNavigationPolicy {
         if (offset == 0) return null
         val navList = resolveNavigationList(
             allStations = allStations,
-            hideCuratedStations = hideCuratedStations,
+            curatedScope = curatedScope,
             selectedCategory = selectedCategory,
             selectedSubCategories = selectedSubCategories,
             currentStationId = currentStationId,
@@ -102,7 +102,7 @@ internal object StationNavigationPolicy {
 
     fun canSkipStation(
         allStations: List<RadioStation>,
-        hideCuratedStations: Boolean,
+        curatedScope: CuratedStationScope,
         selectedCategory: String,
         selectedSubCategories: Set<String> = emptySet(),
         currentStationId: Int = -1,
@@ -111,7 +111,7 @@ internal object StationNavigationPolicy {
     ): Boolean {
         return resolveAdjacentStation(
             allStations = allStations,
-            hideCuratedStations = hideCuratedStations,
+            curatedScope = curatedScope,
             selectedCategory = selectedCategory,
             selectedSubCategories = selectedSubCategories,
             currentStationId = currentStationId,

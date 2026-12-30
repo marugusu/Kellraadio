@@ -3,6 +3,7 @@ package app.radiorecalarm.backup
 import android.content.SharedPreferences
 import app.radiorecalarm.Alarm
 import app.radiorecalarm.AppConfig
+import app.radiorecalarm.CuratedStationScope
 import app.radiorecalarm.RadioStation
 import app.radiorecalarm.ui.DeviceDisplayPrefs
 import org.junit.Assert.assertEquals
@@ -297,11 +298,102 @@ class BackupCodecTest {
         assertEquals(1, sanitized.colsLandscape)
         assertTrue(sanitized.showFlags)
         assertTrue(sanitized.hideRemoteStations)
+        assertEquals(CuratedStationScope.Hidden, sanitized.curatedStationsScope)
         assertEquals(0.25f, sanitized.widgetTransparency, 0.0001f)
         assertTrue(sanitized.continuousRecording)
         assertEquals(AppConfig.Recording.MIN_DURATION_MAX_SECONDS, sanitized.minTrackDurationSeconds)
         assertEquals(0L, sanitized.preRollSeconds)
         assertEquals(5L, sanitized.postRollSeconds)
+    }
+
+    @Test
+    fun `curatedStationsScope roundtrips all modes through prefs encode decode and restore`() {
+        listOf(
+            CuratedStationScope.AllCountries,
+            CuratedStationScope.SingleCountry("EE"),
+            CuratedStationScope.Hidden
+        ).forEach { expectedScope ->
+            val sourcePrefs = InMemorySharedPreferences()
+            CuratedStationScope.save(sourcePrefs, expectedScope)
+
+            val encoded = BackupCodec.encode(
+                BackupCodec.createBackupData(
+                    alarms = emptyList(),
+                    stations = emptyList(),
+                    settings = BackupCodec.readSettingsFromPrefs(sourcePrefs),
+                    exportedAt = 1763890000000L
+                )
+            )
+            val decoded = BackupCodec.decode(encoded)
+            assertEquals(expectedScope.toStorageValue(), decoded.settings?.curatedStationsScope)
+            assertEquals(expectedScope.isHidden, decoded.settings?.hideRemoteStations)
+
+            val targetPrefs = InMemorySharedPreferences()
+            val sanitized = BackupCodec.sanitizeSettings(
+                raw = decoded.settings!!,
+                fallback = BackupCodec.readSettingsFromPrefs(targetPrefs)
+            )
+            assertEquals(expectedScope, sanitized.curatedStationsScope)
+            BackupCodec.writeSettingsToPrefs(targetPrefs, sanitized)
+            assertEquals(expectedScope, CuratedStationScope.load(targetPrefs))
+            assertEquals(expectedScope.isHidden, targetPrefs.getBoolean(CuratedStationScope.LEGACY_PREF_HIDE_REMOTE, !expectedScope.isHidden))
+        }
+    }
+
+    @Test
+    fun `legacy backup with only hideRemoteStations migrates cleanly and partial settings keep fallback`() {
+        val eeFallback = BackupSettings(
+            hideRemoteStations = false,
+            curatedStationsScope = "EE"
+        )
+
+        val legacyHiddenJson = """
+            {
+              "schemaVersion": 1,
+              "settings": { "hideRemoteStations": true }
+            }
+        """.trimIndent()
+        val hiddenSanitized = BackupCodec.sanitizeSettings(
+            raw = BackupCodec.decode(legacyHiddenJson).settings!!,
+            fallback = eeFallback
+        )
+        assertEquals(CuratedStationScope.Hidden, hiddenSanitized.curatedStationsScope)
+
+        val legacyShownJson = """
+            {
+              "schemaVersion": 1,
+              "settings": { "hideRemoteStations": false }
+            }
+        """.trimIndent()
+        val shownSanitized = BackupCodec.sanitizeSettings(
+            raw = BackupCodec.decode(legacyShownJson).settings!!,
+            fallback = eeFallback
+        )
+        assertEquals(CuratedStationScope.AllCountries, shownSanitized.curatedStationsScope)
+
+        val partialJson = """
+            {
+              "schemaVersion": 1,
+              "settings": { "colsPortrait": 4 }
+            }
+        """.trimIndent()
+        val partialSanitized = BackupCodec.sanitizeSettings(
+            raw = BackupCodec.decode(partialJson).settings!!,
+            fallback = eeFallback
+        )
+        assertEquals(CuratedStationScope.SingleCountry("EE"), partialSanitized.curatedStationsScope)
+
+        val invalidScopeJson = """
+            {
+              "schemaVersion": 1,
+              "settings": { "curatedStationsScope": "INVALID_CODE" }
+            }
+        """.trimIndent()
+        val invalidSanitized = BackupCodec.sanitizeSettings(
+            raw = BackupCodec.decode(invalidScopeJson).settings!!,
+            fallback = eeFallback
+        )
+        assertEquals(CuratedStationScope.SingleCountry("EE"), invalidSanitized.curatedStationsScope)
     }
 
     @Test

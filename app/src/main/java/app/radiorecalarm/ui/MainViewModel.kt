@@ -333,7 +333,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             showClock = DeviceDisplayPrefs.loadShowClock(prefs, isTv(context)),
             showFlags = prefs.getBoolean("show_flags", true),
             widgetTransparency = prefs.getFloat("widget_transparency", 0.25f),
-            hideRemoteStations = prefs.getBoolean("hide_remote_stations", false),
+            curatedStationsScope = app.radiorecalarm.CuratedStationScope.load(prefs),
             continuousRecording = prefs.getBoolean(app.radiorecalarm.AppConfig.Recording.PREF_CONTINUOUS_RECORDING, false),
             minTrackDurationSeconds = prefs.getLong(
                 app.radiorecalarm.AppConfig.Recording.PREF_MIN_DURATION_SECONDS,
@@ -456,7 +456,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val current = _uiState.value
         val nextStation = app.radiorecalarm.StationNavigationPolicy.resolveAdjacentStation(
             allStations = current.stations,
-            hideCuratedStations = current.hideRemoteStations,
+            curatedScope = current.curatedStationsScope,
             selectedCategory = current.selectedCategory,
             selectedSubCategories = current.selectedSubCategories,
             currentStationId = current.selectedStationId,
@@ -602,31 +602,33 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private fun visibleFavorites(): List<RadioStation> {
+        val current = _uiState.value
+        val visible = StationListFilter.visibleStations(current.stations, current.curatedStationsScope)
+        return StationListFilter.filterAndSortStations(visible, StationListFilter.CATEGORY_FAVORITES)
+    }
+
     fun moveStationUp(station: RadioStation) {
         viewModelScope.launch {
-            val favorites = _uiState.value.stations.filter { it.isFavorite }.sortedWith(compareBy<RadioStation> { it.favoriteOrder }.thenBy { it.priority }.thenBy { it.name })
-            stationRepository.moveStationUp(station, favorites)
+            stationRepository.moveStationUp(station, visibleFavorites())
         }
     }
 
     fun moveStationDown(station: RadioStation) {
         viewModelScope.launch {
-            val favorites = _uiState.value.stations.filter { it.isFavorite }.sortedWith(compareBy<RadioStation> { it.favoriteOrder }.thenBy { it.priority }.thenBy { it.name })
-            stationRepository.moveStationDown(station, favorites)
+            stationRepository.moveStationDown(station, visibleFavorites())
         }
     }
 
     fun moveStationToTop(station: RadioStation) {
         viewModelScope.launch {
-            val favorites = _uiState.value.stations.filter { it.isFavorite }.sortedWith(compareBy<RadioStation> { it.favoriteOrder }.thenBy { it.priority }.thenBy { it.name })
-            stationRepository.moveStationToTop(station, favorites)
+            stationRepository.moveStationToTop(station, visibleFavorites())
         }
     }
 
     fun moveStationToBottom(station: RadioStation) {
         viewModelScope.launch {
-            val favorites = _uiState.value.stations.filter { it.isFavorite }.sortedWith(compareBy<RadioStation> { it.favoriteOrder }.thenBy { it.priority }.thenBy { it.name })
-            stationRepository.moveStationToBottom(station, favorites)
+            stationRepository.moveStationToBottom(station, visibleFavorites())
         }
     }
 
@@ -670,7 +672,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun closeSleepTimerDialog() { _uiState.update { it.copy(showSleepDialog = false) } }
 
     fun openAlarmDialog(alarm: Alarm? = null) {
-        if (alarm == null && _uiState.value.stations.isEmpty()) {
+        val visibleStations = StationListFilter.visibleStations(
+            _uiState.value.stations,
+            _uiState.value.curatedStationsScope
+        )
+        if (alarm == null && visibleStations.isEmpty()) {
             Toast.makeText(context, getString(R.string.alarm_no_stations_available), Toast.LENGTH_SHORT).show()
             return
         }
@@ -706,9 +712,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _uiState.value.stations.find { it.url == alarmToEdit.stationUrl && it.name == alarmToEdit.stationName }
                     ?: _uiState.value.stations.find { it.name == alarmToEdit.stationName }
             } else {
-                _uiState.value.stations.find { it.id == _uiState.value.selectedStationId }
-                    ?: _uiState.value.stations.firstOrNull { it.isFavorite }
-                    ?: _uiState.value.stations.firstOrNull()
+                val visibleStations = StationListFilter.visibleStations(
+                    _uiState.value.stations,
+                    _uiState.value.curatedStationsScope
+                )
+                visibleStations.find { it.id == _uiState.value.selectedStationId }
+                    ?: visibleStations.firstOrNull { it.isFavorite }
+                    ?: visibleStations.firstOrNull()
             } ?: return
 
         val alarm = alarmToEdit?.copy(
@@ -836,9 +846,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         prefs.edit().putBoolean("show_flags", show).apply()
     }
 
-    fun toggleHideRemoteStations(hide: Boolean) {
-        _uiState.update { it.copy(hideRemoteStations = hide) }
-        prefs.edit().putBoolean("hide_remote_stations", hide).apply()
+    fun setCuratedStationsScope(scope: app.radiorecalarm.CuratedStationScope) {
+        _uiState.update { it.copy(curatedStationsScope = scope, isReorderMode = false) }
+        app.radiorecalarm.CuratedStationScope.save(prefs, scope)
     }
 
     fun setWidgetTransparency(value: Float) {
@@ -1155,7 +1165,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             colsPortrait = sanitized.colsPortrait,
                             colsLandscape = sanitized.colsLandscape,
                             showFlags = sanitized.showFlags,
-                            hideRemoteStations = sanitized.hideRemoteStations,
+                            curatedStationsScope = sanitized.curatedStationsScope,
                             widgetTransparency = sanitized.widgetTransparency,
                             continuousRecording = sanitized.continuousRecording,
                             minTrackDurationSeconds = sanitized.minTrackDurationSeconds,

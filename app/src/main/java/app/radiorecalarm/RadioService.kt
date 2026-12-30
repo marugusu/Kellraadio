@@ -348,7 +348,7 @@ class RadioService : Service() {
 
     private fun changeStation(offset: Int) {
         currentCategory = prefs.getString("last_category", currentCategory) ?: currentCategory
-        val hideCuratedStations = prefs.getBoolean("hide_remote_stations", false)
+        val curatedScope = CuratedStationScope.load(prefs)
         val selectedSubCategories = prefs.getStringSet("last_sub_categories", emptySet()) ?: emptySet()
         val lastSelectedId = prefs.getInt("last_selected_id", -1)
 
@@ -371,7 +371,7 @@ class RadioService : Service() {
         }
         val nextStation = StationNavigationPolicy.resolveAdjacentStation(
             allStations = allStations,
-            hideCuratedStations = hideCuratedStations,
+            curatedScope = curatedScope,
             selectedCategory = currentCategory,
             selectedSubCategories = selectedSubCategories,
             currentStationId = activeStationId,

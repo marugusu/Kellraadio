@@ -145,11 +145,12 @@ fun RaadioEkraan(
         else w?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     }
 
-    val displayStations = remember(state.stations, state.hideRemoteStations) {
-        StationListFilter.visibleStations(state.stations, state.hideRemoteStations)
+    val displayStations = remember(state.stations, state.curatedStationsScope) {
+        StationListFilter.visibleStations(state.stations, state.curatedStationsScope)
     }
-    val selectedStation = remember(displayStations, state.selectedStationId) {
+    val selectedStation = remember(displayStations, state.stations, state.selectedStationId) {
         displayStations.find { it.id == state.selectedStationId }
+            ?: state.stations.find { it.id == state.selectedStationId }
     }
     val hasSelectedOrActiveStation = hasSelectedOrActiveStation(
         selectedStation = selectedStation,
@@ -158,6 +159,7 @@ fun RaadioEkraan(
     val resolvedStationName = state.activeStationName.ifBlank { selectedStation?.name.orEmpty() }
     val resolvedStreamUrl = state.activeStreamUrl.ifBlank {
         displayStations.find { it.name == resolvedStationName }?.url
+            ?: state.stations.find { it.name == resolvedStationName }?.url
             ?: selectedStation?.url.orEmpty()
     }
     val effectivePlayerStatus = resolveEffectivePlaybackStatus(
@@ -166,9 +168,19 @@ fun RaadioEkraan(
         playingLabel = stringResource(R.string.status_playing),
         stoppedLabel = stringResource(R.string.status_stopped)
     )
-    val activeStationIconUrl = remember(displayStations, state.selectedStationId, state.activeStationName, state.activeStreamUrl) {
+    val activeStationIconUrl = remember(
+        displayStations,
+        state.stations,
+        state.selectedStationId,
+        state.activeStationName,
+        state.activeStreamUrl
+    ) {
         selectedStation?.iconUrl
             ?: displayStations.find {
+                (state.activeStreamUrl.isNotEmpty() && it.url == state.activeStreamUrl) ||
+                    (state.activeStationName.isNotEmpty() && it.name == state.activeStationName)
+            }?.iconUrl
+            ?: state.stations.find {
                 (state.activeStreamUrl.isNotEmpty() && it.url == state.activeStreamUrl) ||
                     (state.activeStationName.isNotEmpty() && it.name == state.activeStationName)
             }?.iconUrl
@@ -179,8 +191,8 @@ fun RaadioEkraan(
         StationListFilter.filterAndSortStations(displayStations, StationListFilter.CATEGORY_FAVORITES)
     }
 
-    val mainCategories = remember(displayStations, state.hideRemoteStations) {
-        StationListFilter.buildMainCategories(displayStations, state.hideRemoteStations) {
+    val mainCategories = remember(displayStations, state.curatedStationsScope) {
+        StationListFilter.buildMainCategories(displayStations, state.curatedStationsScope) {
             getCachedCountryDisplayName(it)
         }
     }
@@ -576,6 +588,9 @@ fun RaadioEkraan(
             displayStations.find { it.url == currentAlarmToEdit.stationUrl && it.name == currentAlarmToEdit.stationName }
                 ?: displayStations.find { it.url == currentAlarmToEdit.stationUrl }
                 ?: displayStations.find { it.name == currentAlarmToEdit.stationName }
+                ?: state.stations.find { it.url == currentAlarmToEdit.stationUrl && it.name == currentAlarmToEdit.stationName }
+                ?: state.stations.find { it.url == currentAlarmToEdit.stationUrl }
+                ?: state.stations.find { it.name == currentAlarmToEdit.stationName }
                 ?: RadioStation(0, currentAlarmToEdit.stationName, currentAlarmToEdit.stationUrl)
         } else {
             displayStations.find { it.id == state.selectedStationId }
@@ -722,7 +737,7 @@ fun ContentScreens(
                 selectedStationId = state.selectedStationId,
                 playbackState = playbackState,
                 isInitiallyLoading = state.isRefreshing,
-                hideCuratedStations = state.hideRemoteStations,
+                curatedScope = state.curatedStationsScope,
                 columnCountPortrait = state.colsPortrait,
                 columnCountLandscape = state.colsLandscape,
                 showFlags = state.showFlags,
@@ -731,7 +746,7 @@ fun ContentScreens(
                 onStationSelect = viewModel::onStationClicked,
                 onStationLongClick = viewModel::openStationActionSheet,
                 onAddStationClick = { viewModel.onTabSelected(3) },
-                onShowCuratedClick = { viewModel.toggleHideRemoteStations(false) },
+                onShowAllCountriesClick = { viewModel.setCuratedStationsScope(CuratedStationScope.AllCountries) },
                 onColumnCountChange = { cols ->
                     if (isLandscape) viewModel.setColsLandscape(cols) else viewModel.setColsPortrait(cols)
                 },
@@ -744,7 +759,7 @@ fun ContentScreens(
         }
         1 -> AlarmsScreen(
             alarms = state.alarms,
-            stations = allStations,
+            stations = state.stations,
             onAddAlarm = { viewModel.openAlarmDialog(null) },
             onToggleAlarm = viewModel::toggleAlarm,
             onEditAlarm = { alarm -> viewModel.openAlarmDialog(alarm) },
@@ -814,6 +829,17 @@ fun ContentScreens(
                 }
             }
 
+            val curatedCountryOptions = remember(state.stations, state.curatedStationsScope) {
+                StationListFilter.buildCuratedCountryOptions(
+                    allStations = state.stations,
+                    selectedScope = state.curatedStationsScope,
+                    countrySortKey = { getCachedCountryDisplayName(it) }
+                )
+            }
+            val totalCuratedStationCount = remember(state.stations) {
+                state.stations.count { !it.isUserStation }
+            }
+
             SettingsScreen(
                 isRefreshing = state.isRefreshing,
                 colsPortrait = state.colsPortrait,
@@ -821,7 +847,9 @@ fun ContentScreens(
                 landscapePlayerOnRight = state.landscapePlayerOnRight,
                 showClock = state.showClock,
                 showFlags = state.showFlags,
-                hideRemoteStations = state.hideRemoteStations,
+                curatedStationsScope = state.curatedStationsScope,
+                curatedCountryOptions = curatedCountryOptions,
+                totalCuratedStationCount = totalCuratedStationCount,
                 widgetTransparency = state.widgetTransparency,
                 continuousRecording = state.continuousRecording,
                 onToggleContinuousRecording = viewModel::setContinuousRecording,
@@ -832,7 +860,7 @@ fun ContentScreens(
                 postRollSeconds = state.postRollSeconds,
                 onPostRollChange = viewModel::setPostRollSeconds,
                 onToggleShowFlags = viewModel::toggleFlags,
-                onToggleHideRemoteStations = viewModel::toggleHideRemoteStations,
+                onCuratedStationsScopeChange = viewModel::setCuratedStationsScope,
                 onColsPortraitChange = viewModel::setColsPortrait,
                 onColsLandscapeChange = viewModel::setColsLandscape,
                 onToggleLandscapePlayerOnRight = viewModel::setLandscapePlayerOnRight,

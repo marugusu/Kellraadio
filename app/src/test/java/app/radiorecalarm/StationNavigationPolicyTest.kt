@@ -52,7 +52,7 @@ class StationNavigationPolicyTest {
         // Favorites order: r2 (order 1), viker (order 2), userStation (order 3)
         val nextFromR2 = StationNavigationPolicy.resolveAdjacentStation(
             allStations = allStations,
-            hideCuratedStations = false,
+            curatedScope = CuratedStationScope.AllCountries,
             selectedCategory = StationListFilter.CATEGORY_FAVORITES,
             currentStationId = r2.id,
             offset = 1
@@ -61,7 +61,7 @@ class StationNavigationPolicyTest {
 
         val prevFromR2 = StationNavigationPolicy.resolveAdjacentStation(
             allStations = allStations,
-            hideCuratedStations = false,
+            curatedScope = CuratedStationScope.AllCountries,
             selectedCategory = StationListFilter.CATEGORY_FAVORITES,
             currentStationId = r2.id,
             offset = -1
@@ -70,7 +70,7 @@ class StationNavigationPolicyTest {
 
         val nextFromLast = StationNavigationPolicy.resolveAdjacentStation(
             allStations = allStations,
-            hideCuratedStations = false,
+            curatedScope = CuratedStationScope.AllCountries,
             selectedCategory = StationListFilter.CATEGORY_FAVORITES,
             currentStationId = userStation.id,
             offset = 1
@@ -82,7 +82,7 @@ class StationNavigationPolicyTest {
     fun `adjacent station respects category and subcategory filters`() {
         val nextInErr = StationNavigationPolicy.resolveAdjacentStation(
             allStations = allStations,
-            hideCuratedStations = false,
+            curatedScope = CuratedStationScope.AllCountries,
             selectedCategory = "EE",
             selectedSubCategories = setOf("ERR"),
             currentStationId = viker.id,
@@ -92,7 +92,7 @@ class StationNavigationPolicyTest {
 
         val wrappedInErr = StationNavigationPolicy.resolveAdjacentStation(
             allStations = allStations,
-            hideCuratedStations = false,
+            curatedScope = CuratedStationScope.AllCountries,
             selectedCategory = "EE",
             selectedSubCategories = setOf("ERR"),
             currentStationId = r2.id,
@@ -106,7 +106,7 @@ class StationNavigationPolicyTest {
         // elmar is not in Favorites, so navigation falls back to visibleStations
         val nextFromElmar = StationNavigationPolicy.resolveAdjacentStation(
             allStations = allStations,
-            hideCuratedStations = false,
+            curatedScope = CuratedStationScope.AllCountries,
             selectedCategory = StationListFilter.CATEGORY_FAVORITES,
             currentStationId = elmar.id,
             offset = 1
@@ -115,11 +115,11 @@ class StationNavigationPolicyTest {
     }
 
     @Test
-    fun `respects hideCuratedStations filter`() {
+    fun `respects Hidden curated scope filter`() {
         val singleUserOnly = listOf(viker, elmar, userStation)
         val next = StationNavigationPolicy.resolveAdjacentStation(
             allStations = singleUserOnly,
-            hideCuratedStations = true,
+            curatedScope = CuratedStationScope.Hidden,
             selectedCategory = StationListFilter.CATEGORY_MY,
             currentStationId = userStation.id,
             offset = 1
@@ -128,9 +128,62 @@ class StationNavigationPolicyTest {
         assertFalse(
             StationNavigationPolicy.canSkipStation(
                 allStations = singleUserOnly,
-                hideCuratedStations = true,
+                curatedScope = CuratedStationScope.Hidden,
                 selectedCategory = StationListFilter.CATEGORY_MY,
                 currentStationId = userStation.id
+            )
+        )
+    }
+
+    @Test
+    fun `respects SingleCountry scope filter including when playing station is hidden`() {
+        val yle = RadioStation(
+            id = 5,
+            name = "Yle 1",
+            url = "https://stream/yle1",
+            countryCode = "FI",
+            category = "News",
+            isFavorite = true,
+            favoriteOrder = 0
+        )
+        val mixedStations = allStations + yle
+
+        // Favorites in EE scope excludes Yle (FI) so r2 wraps to userStation
+        val prevFromR2 = StationNavigationPolicy.resolveAdjacentStation(
+            allStations = mixedStations,
+            curatedScope = CuratedStationScope.SingleCountry("EE"),
+            selectedCategory = StationListFilter.CATEGORY_FAVORITES,
+            currentStationId = r2.id,
+            offset = -1
+        )
+        assertEquals(userStation, prevFromR2)
+
+        // Playing Yle (hidden under EE) falls back to visibleStations and skips cleanly to the first visible station
+        val nextFromHidden = StationNavigationPolicy.resolveAdjacentStation(
+            allStations = mixedStations,
+            curatedScope = CuratedStationScope.SingleCountry("EE"),
+            selectedCategory = StationListFilter.CATEGORY_FAVORITES,
+            currentStationId = yle.id,
+            offset = 1
+        )
+        assertEquals(viker, nextFromHidden)
+
+        // Country with no curated stations and no user stations returns null
+        assertNull(
+            StationNavigationPolicy.resolveAdjacentStation(
+                allStations = listOf(viker, yle),
+                curatedScope = CuratedStationScope.SingleCountry("LV"),
+                selectedCategory = StationListFilter.CATEGORY_ALL,
+                currentStationId = yle.id,
+                offset = 1
+            )
+        )
+        assertFalse(
+            StationNavigationPolicy.canSkipStation(
+                allStations = listOf(viker, yle),
+                curatedScope = CuratedStationScope.SingleCountry("LV"),
+                selectedCategory = StationListFilter.CATEGORY_ALL,
+                currentStationId = yle.id
             )
         )
     }
@@ -139,7 +192,7 @@ class StationNavigationPolicyTest {
     fun `unknown or unselected station jumps into active navigation list`() {
         val nextFromNone = StationNavigationPolicy.resolveAdjacentStation(
             allStations = allStations,
-            hideCuratedStations = false,
+            curatedScope = CuratedStationScope.AllCountries,
             selectedCategory = StationListFilter.CATEGORY_FAVORITES,
             currentStationId = -1,
             offset = 1
@@ -148,7 +201,7 @@ class StationNavigationPolicyTest {
 
         val prevFromNone = StationNavigationPolicy.resolveAdjacentStation(
             allStations = allStations,
-            hideCuratedStations = false,
+            curatedScope = CuratedStationScope.AllCountries,
             selectedCategory = StationListFilter.CATEGORY_FAVORITES,
             currentStationId = -1,
             offset = -1
@@ -157,7 +210,7 @@ class StationNavigationPolicyTest {
         assertTrue(
             StationNavigationPolicy.canSkipStation(
                 allStations = allStations,
-                hideCuratedStations = false,
+                curatedScope = CuratedStationScope.AllCountries,
                 selectedCategory = StationListFilter.CATEGORY_FAVORITES,
                 currentStationId = -1
             )
@@ -168,7 +221,7 @@ class StationNavigationPolicyTest {
     fun `matches current station by stream url or name when id is unavailable`() {
         val nextByUrl = StationNavigationPolicy.resolveAdjacentStation(
             allStations = allStations,
-            hideCuratedStations = false,
+            curatedScope = CuratedStationScope.AllCountries,
             selectedCategory = StationListFilter.CATEGORY_FAVORITES,
             currentStationId = -1,
             currentStreamUrl = viker.url,
@@ -178,7 +231,7 @@ class StationNavigationPolicyTest {
 
         val nextByName = StationNavigationPolicy.resolveAdjacentStation(
             allStations = allStations,
-            hideCuratedStations = false,
+            curatedScope = CuratedStationScope.AllCountries,
             selectedCategory = StationListFilter.CATEGORY_FAVORITES,
             currentStationId = -1,
             currentStationName = r2.name,
@@ -192,7 +245,7 @@ class StationNavigationPolicyTest {
         assertNull(
             StationNavigationPolicy.resolveAdjacentStation(
                 allStations = emptyList(),
-                hideCuratedStations = false,
+                curatedScope = CuratedStationScope.AllCountries,
                 selectedCategory = StationListFilter.CATEGORY_ALL,
                 offset = 1
             )
@@ -200,7 +253,7 @@ class StationNavigationPolicyTest {
         assertFalse(
             StationNavigationPolicy.canSkipStation(
                 allStations = emptyList(),
-                hideCuratedStations = false,
+                curatedScope = CuratedStationScope.AllCountries,
                 selectedCategory = StationListFilter.CATEGORY_ALL
             )
         )

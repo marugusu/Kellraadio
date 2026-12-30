@@ -46,8 +46,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.tooling.preview.Preview
 import app.radiorecalarm.AppConfig
+import app.radiorecalarm.CuratedCountryOption
+import app.radiorecalarm.CuratedStationScope
 import app.radiorecalarm.LogExporter
 import app.radiorecalarm.R
+import app.radiorecalarm.getCachedCountryDisplayName
 import app.radiorecalarm.backup.BackupData
 import app.radiorecalarm.backup.BackupSettings
 import app.radiorecalarm.backup.PendingBackupImport
@@ -80,7 +83,9 @@ fun SettingsScreen(
     landscapePlayerOnRight: Boolean = false,
     showClock: Boolean = false,
     showFlags: Boolean,
-    hideRemoteStations: Boolean,
+    curatedStationsScope: CuratedStationScope,
+    curatedCountryOptions: List<CuratedCountryOption> = emptyList(),
+    totalCuratedStationCount: Int = curatedCountryOptions.sumOf { it.stationCount },
     widgetTransparency: Float,
     continuousRecording: Boolean = false,
     onToggleContinuousRecording: (Boolean) -> Unit = {},
@@ -91,7 +96,7 @@ fun SettingsScreen(
     postRollSeconds: Long = AppConfig.Recording.POST_ROLL_SECONDS,
     onPostRollChange: (Long) -> Unit = {},
     onToggleShowFlags: (Boolean) -> Unit,
-    onToggleHideRemoteStations: (Boolean) -> Unit,
+    onCuratedStationsScopeChange: (CuratedStationScope) -> Unit,
     onColsPortraitChange: (Int) -> Unit,
     onColsLandscapeChange: (Int) -> Unit,
     onToggleLandscapePlayerOnRight: (Boolean) -> Unit = {},
@@ -132,6 +137,7 @@ fun SettingsScreen(
     val scrollState = rememberScrollState()
 
     var showLanguageDialog by remember { mutableStateOf(false) }
+    var showCuratedScopeDialog by remember { mutableStateOf(false) }
     var showMinDurationDialog by remember { mutableStateOf(false) }
     var showPreRollDialog by remember { mutableStateOf(false) }
     var showPostRollDialog by remember { mutableStateOf(false) }
@@ -255,20 +261,28 @@ fun SettingsScreen(
                     onClick = onRefresh
                 )
                 SettingsDivider()
+                val curatedScopeLabel = formatCuratedScopeLabel(curatedStationsScope)
                 SettingsRow(
-                    headline = stringResource(R.string.settings_hide_remote),
-                    supporting = stringResource(R.string.settings_hide_remote_desc),
-                    icon = Icons.Default.VisibilityOff,
-                    onClick = { onToggleHideRemoteStations(!hideRemoteStations) },
+                    headline = stringResource(R.string.settings_curated_stations),
+                    supporting = stringResource(R.string.settings_curated_stations_desc),
+                    icon = if (curatedStationsScope.isHidden) Icons.Default.VisibilityOff else Icons.Default.Public,
+                    onClick = { showCuratedScopeDialog = true },
                     trailingContent = {
-                        Switch(
-                            checked = hideRemoteStations,
-                            onCheckedChange = { onToggleHideRemoteStations(it) },
-                            colors = SwitchDefaults.colors(
-                                checkedThumbColor = MaterialTheme.colorScheme.primary,
-                                checkedTrackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.3f)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = curatedScopeLabel,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
                             )
-                        )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Icon(
+                                imageVector = Icons.Default.ChevronRight,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
                     }
                 )
                 SettingsDivider()
@@ -605,6 +619,19 @@ fun SettingsScreen(
                 showLanguageDialog = false
             },
             onDismiss = { showLanguageDialog = false }
+        )
+    }
+
+    if (showCuratedScopeDialog) {
+        CuratedStationsScopeSheet(
+            selectedScope = curatedStationsScope,
+            countryOptions = curatedCountryOptions,
+            totalCuratedStationCount = totalCuratedStationCount,
+            onSelectScope = { scope ->
+                onCuratedStationsScopeChange(scope)
+                showCuratedScopeDialog = false
+            },
+            onDismiss = { showCuratedScopeDialog = false }
         )
     }
 
@@ -1415,6 +1442,243 @@ private fun SecondsSliderSheetPreview() {
     }
 }
 
+@Composable
+private fun formatCuratedScopeLabel(scope: CuratedStationScope): String = when (scope) {
+    CuratedStationScope.AllCountries -> stringResource(R.string.settings_curated_scope_all)
+    CuratedStationScope.Hidden -> stringResource(R.string.settings_curated_scope_hidden)
+    is CuratedStationScope.SingleCountry -> {
+        val flag = getFlagEmoji(scope.countryCode)
+        val name = getCachedCountryDisplayName(scope.countryCode)
+        if (flag.isNotEmpty()) "$flag $name" else name
+    }
+}
+
+@Composable
+private fun CuratedStationsScopeSheet(
+    selectedScope: CuratedStationScope,
+    countryOptions: List<CuratedCountryOption>,
+    totalCuratedStationCount: Int,
+    onSelectScope: (CuratedStationScope) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val view = LocalView.current
+
+    AdaptiveModalSheet(
+        onDismiss = onDismiss,
+        dialogMaxWidth = 440.dp,
+        dialogWidthFraction = 0.9f,
+        dialogMaxHeightFraction = 0.85f,
+        sheetHeightFraction = 0.72f
+    ) { isDialogMode ->
+        CuratedStationsScopeSheetContent(
+            selectedScope = selectedScope,
+            countryOptions = countryOptions,
+            totalCuratedStationCount = totalCuratedStationCount,
+            onSelectScope = { scope ->
+                view.performHapticTap()
+                onSelectScope(scope)
+            },
+            onDismiss = {
+                view.performHapticTap()
+                onDismiss()
+            },
+            modifier = Modifier.padding(
+                start = 20.dp,
+                end = 20.dp,
+                top = if (isDialogMode) 20.dp else 4.dp,
+                bottom = 20.dp
+            )
+        )
+    }
+}
+
+@Composable
+private fun CuratedStationsScopeSheetContent(
+    selectedScope: CuratedStationScope,
+    countryOptions: List<CuratedCountryOption>,
+    totalCuratedStationCount: Int,
+    onSelectScope: (CuratedStationScope) -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(modifier = modifier.fillMaxWidth()) {
+        Text(
+            text = stringResource(R.string.settings_curated_stations),
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.primary
+        )
+        Spacer(modifier = Modifier.height(12.dp))
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f, fill = false)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            CuratedScopeOptionRow(
+                title = stringResource(R.string.settings_curated_scope_all),
+                subtitle = stringResource(R.string.settings_curated_scope_all_desc),
+                countLabel = if (totalCuratedStationCount > 0) {
+                    stringResource(R.string.settings_curated_country_station_count, totalCuratedStationCount)
+                } else null,
+                leadingIcon = Icons.Default.Public,
+                isSelected = selectedScope == CuratedStationScope.AllCountries,
+                onClick = { onSelectScope(CuratedStationScope.AllCountries) }
+            )
+
+            if (countryOptions.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = stringResource(R.string.settings_curated_scope_single_country_header).uppercase(),
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.8.sp
+                    ),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
+                )
+                countryOptions.forEach { option ->
+                    val flag = getFlagEmoji(option.countryCode)
+                    val countryName = getCachedCountryDisplayName(option.countryCode)
+                    val scope = CuratedStationScope.SingleCountry(option.countryCode)
+                    CuratedScopeOptionRow(
+                        title = countryName,
+                        subtitle = null,
+                        countLabel = stringResource(R.string.settings_curated_country_station_count, option.stationCount),
+                        leadingEmoji = flag.ifEmpty { null },
+                        isSelected = selectedScope is CuratedStationScope.SingleCountry &&
+                            selectedScope.countryCode.equals(option.countryCode, ignoreCase = true),
+                        onClick = { onSelectScope(scope) }
+                    )
+                }
+                Spacer(modifier = Modifier.height(4.dp))
+            }
+
+            CuratedScopeOptionRow(
+                title = stringResource(R.string.settings_curated_scope_hidden),
+                subtitle = stringResource(R.string.settings_curated_scope_hidden_desc),
+                countLabel = null,
+                leadingIcon = Icons.Default.VisibilityOff,
+                isSelected = selectedScope == CuratedStationScope.Hidden,
+                onClick = { onSelectScope(CuratedStationScope.Hidden) }
+            )
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End
+        ) {
+            TextButton(
+                onClick = onDismiss,
+                shape = RoundedCornerShape(8.dp)
+            ) {
+                Text(stringResource(R.string.action_cancel))
+            }
+        }
+    }
+}
+
+@Composable
+private fun CuratedScopeOptionRow(
+    title: String,
+    subtitle: String?,
+    countLabel: String?,
+    isSelected: Boolean,
+    onClick: () -> Unit,
+    leadingIcon: ImageVector? = null,
+    leadingEmoji: String? = null
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(6.dp))
+            .background(if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.15f) else Color.Transparent)
+            .border(
+                width = 1.dp,
+                color = if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.6f) else Color.Transparent,
+                shape = RoundedCornerShape(6.dp)
+            )
+            .clickable(onClick = onClick)
+            .padding(vertical = 12.dp, horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (leadingEmoji != null) {
+            Text(
+                text = leadingEmoji,
+                style = MaterialTheme.typography.headlineSmall
+            )
+            Spacer(modifier = Modifier.width(16.dp))
+        } else if (leadingIcon != null) {
+            Icon(
+                imageVector = leadingIcon,
+                contentDescription = null,
+                tint = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(24.dp)
+            )
+            Spacer(modifier = Modifier.width(16.dp))
+        }
+
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            val detailText = when {
+                !subtitle.isNullOrBlank() && !countLabel.isNullOrBlank() -> "$subtitle · $countLabel"
+                !subtitle.isNullOrBlank() -> subtitle
+                !countLabel.isNullOrBlank() -> countLabel
+                else -> null
+            }
+            if (detailText != null) {
+                Text(
+                    text = detailText,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+
+        if (isSelected) {
+            Spacer(modifier = Modifier.width(8.dp))
+            Icon(
+                imageVector = Icons.Default.Check,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary
+            )
+        }
+    }
+}
+
+@Preview(showBackground = true, backgroundColor = 0xFF0A0C12)
+@Composable
+private fun CuratedStationsScopeSheetPreview() {
+    MaterialTheme(colorScheme = darkColorScheme()) {
+        Surface(color = MaterialTheme.colorScheme.surface) {
+            CuratedStationsScopeSheetContent(
+                selectedScope = CuratedStationScope.SingleCountry("EE"),
+                countryOptions = listOf(
+                    CuratedCountryOption("EE", 42),
+                    CuratedCountryOption("FI", 12),
+                    CuratedCountryOption("GB", 8)
+                ),
+                totalCuratedStationCount = 62,
+                onSelectScope = {},
+                onDismiss = {},
+                modifier = Modifier.padding(20.dp)
+            )
+        }
+    }
+}
+
 @Preview(showBackground = true, backgroundColor = 0xFF0A0C12)
 @Composable
 private fun SettingsScreenPreview() {
@@ -1425,14 +1689,18 @@ private fun SettingsScreenPreview() {
             colsLandscape = 3,
             landscapePlayerOnRight = true,
             showFlags = true,
-            hideRemoteStations = false,
+            curatedStationsScope = CuratedStationScope.AllCountries,
+            curatedCountryOptions = listOf(
+                CuratedCountryOption("EE", 42),
+                CuratedCountryOption("FI", 12)
+            ),
             widgetTransparency = 0.25f,
             continuousRecording = false,
             minTrackDurationSeconds = 15L,
             preRollSeconds = 10L,
             postRollSeconds = 5L,
             onToggleShowFlags = {},
-            onToggleHideRemoteStations = {},
+            onCuratedStationsScopeChange = {},
             onColsPortraitChange = {},
             onColsLandscapeChange = {},
             onToggleLandscapePlayerOnRight = {},

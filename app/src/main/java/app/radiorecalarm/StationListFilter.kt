@@ -10,17 +10,22 @@ object StationListFilter {
     const val CATEGORY_MY = "My"
     const val CATEGORY_ALL = "All"
 
-    fun visibleStations(allStations: List<RadioStation>, hideCuratedStations: Boolean): List<RadioStation> {
-        return if (hideCuratedStations) {
-            allStations.filter { it.isUserStation }
-        } else {
-            allStations
+    fun visibleStations(
+        allStations: List<RadioStation>,
+        curatedScope: CuratedStationScope
+    ): List<RadioStation> {
+        return when (curatedScope) {
+            CuratedStationScope.AllCountries -> allStations
+            CuratedStationScope.Hidden -> allStations.filter { it.isUserStation }
+            is CuratedStationScope.SingleCountry -> allStations.filter {
+                it.isUserStation || it.countryCode.equals(curatedScope.countryCode, ignoreCase = true)
+            }
         }
     }
 
     fun buildMainCategories(
         stations: List<RadioStation>,
-        hideCuratedStations: Boolean,
+        curatedScope: CuratedStationScope,
         countrySortKey: (String) -> String = { it }
     ): List<String> {
         if (stations.isEmpty()) return emptyList()
@@ -41,10 +46,41 @@ object StationListFilter {
             )
 
         groups.addAll(sortedCountries)
-        if (!hideCuratedStations) {
+        if (curatedScope !is CuratedStationScope.Hidden) {
             groups.add(CATEGORY_ALL)
         }
         return groups
+    }
+
+    fun buildCuratedCountryOptions(
+        allStations: List<RadioStation>,
+        selectedScope: CuratedStationScope? = null,
+        countrySortKey: (String) -> String = { it }
+    ): List<CuratedCountryOption> {
+        val countsByCountry = linkedMapOf<String, Int>()
+        allStations.forEach { station ->
+            if (!station.isUserStation) {
+                val normalized = CuratedStationScope.normalizeCountryCode(station.countryCode)
+                if (normalized != null) {
+                    countsByCountry[normalized] = (countsByCountry[normalized] ?: 0) + 1
+                }
+            }
+        }
+
+        val selectedCode = (selectedScope as? CuratedStationScope.SingleCountry)
+            ?.let { CuratedStationScope.normalizeCountryCode(it.countryCode) }
+        if (selectedCode != null && !countsByCountry.containsKey(selectedCode)) {
+            countsByCountry[selectedCode] = 0
+        }
+
+        return countsByCountry.entries
+            .map { (code, count) -> CuratedCountryOption(countryCode = code, stationCount = count) }
+            .sortedWith(
+                compareBy<CuratedCountryOption> { option ->
+                    val index = AppConfig.UI.PREFERRED_COUNTRY_ORDER.indexOf(option.countryCode)
+                    if (index != -1) index else Int.MAX_VALUE
+                }.thenBy { countrySortKey(it.countryCode) }
+            )
     }
 
     fun resolveValidCategory(selectedCategory: String, availableCategories: List<String>): String {

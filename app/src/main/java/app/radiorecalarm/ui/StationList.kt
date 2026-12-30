@@ -50,6 +50,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import app.radiorecalarm.CuratedStationScope
 import app.radiorecalarm.R
 import app.radiorecalarm.RadioStation
 import app.radiorecalarm.StationListFilter
@@ -68,7 +69,7 @@ fun StationList(
     selectedStationId: Int,
     playbackState: StationPlaybackState,
     isInitiallyLoading: Boolean,
-    hideCuratedStations: Boolean,
+    curatedScope: CuratedStationScope,
     columnCountPortrait: Int,
     columnCountLandscape: Int,
     showFlags: Boolean,
@@ -77,7 +78,7 @@ fun StationList(
     onStationSelect: (RadioStation) -> Unit,
     onStationLongClick: (RadioStation) -> Unit,
     onAddStationClick: () -> Unit,
-    onShowCuratedClick: () -> Unit,
+    onShowAllCountriesClick: () -> Unit,
     onColumnCountChange: (Int) -> Unit = {},
     isReorderMode: Boolean = false,
     onEnterReorderMode: () -> Unit = {},
@@ -111,7 +112,7 @@ fun StationList(
         }
     }
 
-    if (isInitiallyLoading && stations.isEmpty() && !hideCuratedStations) {
+    if (isInitiallyLoading && stations.isEmpty() && !curatedScope.isHidden) {
         Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
         }
@@ -120,9 +121,9 @@ fun StationList(
 
     if (stations.isEmpty() || categories.isEmpty()) {
         StationListEmptyState(
-            hideCuratedStations = hideCuratedStations,
+            curatedScope = curatedScope,
             onAddStationClick = onAddStationClick,
-            onShowCuratedClick = onShowCuratedClick,
+            onShowAllCountriesClick = onShowAllCountriesClick,
             modifier = modifier
         )
         return
@@ -719,9 +720,9 @@ private fun SubFilterPill(
 
 @Composable
 private fun StationListEmptyState(
-    hideCuratedStations: Boolean,
+    curatedScope: CuratedStationScope,
     onAddStationClick: () -> Unit,
-    onShowCuratedClick: () -> Unit,
+    onShowAllCountriesClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -738,10 +739,16 @@ private fun StationListEmptyState(
             textAlign = TextAlign.Center
         )
         Spacer(modifier = Modifier.height(8.dp))
+        val descriptionText = when (curatedScope) {
+            CuratedStationScope.Hidden -> stringResource(R.string.empty_stations_hidden_desc)
+            is CuratedStationScope.SingleCountry -> {
+                val countryLabel = "${getFlagEmoji(curatedScope.countryCode)} ${getCachedCountryDisplayName(curatedScope.countryCode)}".trim()
+                stringResource(R.string.empty_stations_country_desc, countryLabel)
+            }
+            CuratedStationScope.AllCountries -> stringResource(R.string.empty_stations_desc)
+        }
         Text(
-            text = stringResource(
-                if (hideCuratedStations) R.string.empty_stations_hidden_desc else R.string.empty_stations_desc
-            ),
+            text = descriptionText,
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center
@@ -753,13 +760,18 @@ private fun StationListEmptyState(
         ) {
             Text(stringResource(R.string.add_station))
         }
-        if (hideCuratedStations) {
+        if (curatedScope != CuratedStationScope.AllCountries) {
             Spacer(modifier = Modifier.height(8.dp))
             OutlinedButton(
-                onClick = onShowCuratedClick,
+                onClick = onShowAllCountriesClick,
                 shape = RoundedCornerShape(8.dp)
             ) {
-                Text(stringResource(R.string.action_show_curated))
+                Text(
+                    stringResource(
+                        if (curatedScope.isHidden) R.string.action_show_curated
+                        else R.string.action_show_all_countries
+                    )
+                )
             }
         }
     }
@@ -784,7 +796,7 @@ private fun StationListPreview() {
             selectedStationId = 2,
             playbackState = StationPlaybackState.PLAYING,
             isInitiallyLoading = false,
-            hideCuratedStations = false,
+            curatedScope = CuratedStationScope.AllCountries,
             columnCountPortrait = 3,
             columnCountLandscape = 3,
             showFlags = true,
@@ -793,7 +805,7 @@ private fun StationListPreview() {
             onStationSelect = {},
             onStationLongClick = {},
             onAddStationClick = {},
-            onShowCuratedClick = {}
+            onShowAllCountriesClick = {}
         )
     }
 }
