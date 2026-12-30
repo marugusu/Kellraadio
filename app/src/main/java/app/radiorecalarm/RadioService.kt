@@ -813,8 +813,21 @@ class RadioService : Service() {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (intent?.action == AudioManager.ACTION_AUDIO_BECOMING_NOISY) {
                 val isPlaybackActive = ::player.isInitialized && player.playWhenReady
-                Log.w(TAG, "AUDIO_BECOMING_NOISY tuvastatud (isRecording=$isRecording, isPlaybackActive=$isPlaybackActive)")
-                val action = interruptionPolicy.onAudioBecomingNoisy(isRecording, isPlaybackActive)
+                val hasActivePrivateExternalOutput = if (::audioRouteVolumeCoordinator.isInitialized) {
+                    audioRouteVolumeCoordinator.resolvePrivateExternalOutputOnNoisy()
+                } else {
+                    false
+                }
+                Log.w(
+                    TAG,
+                    "AUDIO_BECOMING_NOISY tuvastatud (isRecording=$isRecording, isPlaybackActive=$isPlaybackActive, " +
+                        "hasActivePrivateExternalOutput=$hasActivePrivateExternalOutput)"
+                )
+                val action = interruptionPolicy.onAudioBecomingNoisy(
+                    isRecording = isRecording,
+                    isPlaybackActive = isPlaybackActive,
+                    hasActivePrivateExternalOutput = hasActivePrivateExternalOutput
+                )
                 applyInterruptionAction(action)
             }
         }
@@ -888,13 +901,27 @@ class RadioService : Service() {
                 consecutiveErrorCount = 0
                 serviceScope.launch(Dispatchers.Main) {
                     delay(300)
-                    if (::player.isInitialized && currentStreamUrl.isNotEmpty() && !interruptionPolicy.wasSuppressedByTransientLoss) {
+                    if (::player.isInitialized &&
+                        currentStreamUrl.isNotEmpty() &&
+                        !interruptionPolicy.wasSuppressedByTransientLoss &&
+                        !interruptionPolicy.isMutedRecording
+                    ) {
+                        if (!interruptionPolicy.isDucked) {
+                            player.volume = action.volume
+                        }
                         if (action.restorePlayWhenReady || !player.playWhenReady) {
                             player.playWhenReady = true
                         }
                         syncAudioRouteVolumePlaybackState()
                         requestAudioFocus()
-                        retryPlaybackWithoutMetadataWipe("CALL_ENDED_FOCUS_RESTORED")
+                        if (PlaybackStatusSync.isLocalStreamUri(currentStreamUrl)) {
+                            if (player.playbackState == Player.STATE_IDLE) {
+                                player.prepare()
+                            }
+                            player.play()
+                        } else {
+                            retryPlaybackWithoutMetadataWipe("CALL_ENDED_FOCUS_RESTORED")
+                        }
                         updateExternalDevices(currentTitle, currentArtist)
                     }
                 }
@@ -904,7 +931,9 @@ class RadioService : Service() {
                 serviceScope.launch(Dispatchers.Main) {
                     delay(300)
                     if (::player.isInitialized && !interruptionPolicy.isMutedRecording) {
-                        player.volume = 1.0f
+                        if (!interruptionPolicy.isDucked) {
+                            player.volume = 1.0f
+                        }
                         syncAudioRouteVolumePlaybackState()
                         requestAudioFocus()
                         sendRecordingStatus()
@@ -916,7 +945,7 @@ class RadioService : Service() {
     }
 
     private fun unmuteFromUserAction(): Boolean {
-        if (!interruptionPolicy.isMutedRecording) return false
+        if (!interruptionPolicy.isMutedRecording && !interruptionPolicy.isDucked) return false
         applyInterruptionAction(interruptionPolicy.onUserUnmuteOrResume())
         requestAudioFocus()
         if (currentStreamUrl.isNotEmpty()) {
@@ -1378,6 +1407,7 @@ class RadioService : Service() {
                     return START_STICKY
                 }
                 if (player.isPlaying && currentStreamUrl.isNotEmpty()) {
+                    interruptionPolicy.onUserUnmuteOrResume()
                     requestAudioFocus()
                     player.volume = 1.0f
                     sendStationChangedBroadcast(
@@ -1391,6 +1421,7 @@ class RadioService : Service() {
                 if (!player.isPlaying && currentStreamUrl.isNotEmpty()) {
                     val isLocal = PlaybackStatusSync.isLocalStreamUri(currentStreamUrl)
                     if (isLocal && player.playbackState != Player.STATE_IDLE) {
+                        interruptionPolicy.onUserUnmuteOrResume()
                         requestAudioFocus()
                         player.volume = 1.0f
                         player.play()
@@ -1491,7 +1522,7 @@ class RadioService : Service() {
 
             if (currentStreamUrl == streamUrl &&
                 triggeredBy != "ALARM" &&
-                (interruptionPolicy.isMutedRecording || (player.isPlaying && triggeredBy != "USER_RESUME"))
+                (interruptionPolicy.isMutedRecording || interruptionPolicy.isDucked || (player.isPlaying && triggeredBy != "USER_RESUME"))
             ) {
                 if (isAlarmMode) {
                     isAlarmMode = false

@@ -22,7 +22,10 @@ class RecordingInterruptionPolicy {
             val abandonAudioFocus: Boolean = true
         ) : InterruptionAction()
         data object SuppressForCall : InterruptionAction()
-        data class ResumeAfterCall(val restorePlayWhenReady: Boolean) : InterruptionAction()
+        data class ResumeAfterCall(
+            val restorePlayWhenReady: Boolean,
+            val volume: Float = 1.0f
+        ) : InterruptionAction()
         data object UnmuteAfterCall : InterruptionAction()
     }
 
@@ -41,7 +44,14 @@ class RecordingInterruptionPolicy {
     val isMutedRecording: Boolean
         get() = muteReason != null
 
-    fun onAudioBecomingNoisy(isRecording: Boolean, isPlaybackActive: Boolean = true): InterruptionAction {
+    fun onAudioBecomingNoisy(
+        isRecording: Boolean,
+        isPlaybackActive: Boolean = true,
+        hasActivePrivateExternalOutput: Boolean = false
+    ): InterruptionAction {
+        if (hasActivePrivateExternalOutput) {
+            return InterruptionAction.None
+        }
         if (isRecording) {
             // Upgrade CALL -> NOISY if output disconnected during a call, so call end won't unmute on speaker
             if (muteReason == null || muteReason == MuteReason.CALL) {
@@ -104,7 +114,7 @@ class RecordingInterruptionPolicy {
             }
 
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
-                if (!isRecording && !isPlaybackActive) {
+                if (!isRecording && (!isPlaybackActive || wasSuppressedByTransientLoss)) {
                     InterruptionAction.None
                 } else if (muteReason == null) {
                     isDucked = true
@@ -140,7 +150,7 @@ class RecordingInterruptionPolicy {
                     wasSuppressedByTransientLoss = false
                     wasNoisyDuringCall = false
                     isDucked = false
-                    InterruptionAction.ResumeAfterCall(restorePlayWhenReady = restorePlayWhenReady)
+                    InterruptionAction.ResumeAfterCall(restorePlayWhenReady = restorePlayWhenReady, volume = 1.0f)
                 } else if (isDucked) {
                     isDucked = false
                     InterruptionAction.SetVolume(volume = 1.0f, isMutedRecording = false)
@@ -154,7 +164,7 @@ class RecordingInterruptionPolicy {
     }
 
     fun onUserUnmuteOrResume(): InterruptionAction {
-        val wasMuted = muteReason != null || isDucked
+        val wasMuted = muteReason != null || isDucked || wasSuppressedByTransientLoss
         muteReason = null
         isDucked = false
         wasSuppressedByTransientLoss = false

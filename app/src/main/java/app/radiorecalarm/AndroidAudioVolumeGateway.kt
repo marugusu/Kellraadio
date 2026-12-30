@@ -132,6 +132,19 @@ class AndroidAudioVolumeGateway(
         return AudioOutputRouteResolver.resolveActiveRoute(descriptors, isBluetoothA2dpOn = a2dpOn)
     }
 
+    override fun getConnectedOutputRoutes(): List<AudioOutputRoute> {
+        val outputs = audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+        val seenKeys = LinkedHashSet<String>()
+        val routes = mutableListOf<AudioOutputRoute>()
+        for (device in outputs) {
+            val route = AudioOutputRouteResolver.toRoute(device.toDescriptor()) ?: continue
+            if (seenKeys.add(route.key)) {
+                routes.add(route)
+            }
+        }
+        return routes
+    }
+
     override fun getCurrentMusicVolume(): Int =
         audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
 

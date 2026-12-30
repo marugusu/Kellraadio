@@ -209,6 +209,8 @@ object AudioOutputRouteResolver {
 
 interface AudioVolumeGateway {
     fun getActiveOutputRoute(): AudioOutputRoute?
+    fun getConnectedOutputRoutes(): List<AudioOutputRoute> =
+        listOfNotNull(getActiveOutputRoute())
     fun getCurrentMusicVolume(): Int
     fun getMinMusicVolume(): Int
     fun getMaxMusicVolume(): Int
@@ -247,6 +249,7 @@ class AudioRouteVolumeCoordinator(
     private var isPlaybackActive: Boolean = false
     private var activeRoute: AudioOutputRoute? = null
     private var routeEnteredAtMs: Long = 0L
+    private var recentPrivateHandoffAtMs: Long = Long.MIN_VALUE
     private var pendingVerifyTask: CancellableTask? = null
     private var pendingBaselineTask: CancellableTask? = null
     private var isApplyingProgrammaticWrite: Boolean = false
@@ -273,6 +276,7 @@ class AudioRouteVolumeCoordinator(
         if (!active) {
             cancelPendingTasks()
             activeRoute = null
+            recentPrivateHandoffAtMs = Long.MIN_VALUE
             logger("AudioRouteVol: playback inactive; cleared active route and cancelled pending tasks")
             return
         }
@@ -280,6 +284,7 @@ class AudioRouteVolumeCoordinator(
         val route = gateway.getActiveOutputRoute()
         activeRoute = route
         routeEnteredAtMs = clock()
+        recentPrivateHandoffAtMs = Long.MIN_VALUE
         logger("AudioRouteVol: playback active on route=${route?.key ?: "unknown"}")
         if (route != null) {
             scheduleBaselineCapture(route.key, routeEnteredAtMs)
@@ -289,6 +294,77 @@ class AudioRouteVolumeCoordinator(
     fun onRouteChanged() {
         if (!isPlaybackActive) return
         refreshActiveRoute()
+    }
+
+    /**
+     * Determines whether an incoming ACTION_AUDIO_BECOMING_NOISY represents a handoff to
+     * another private external output (e.g., car BT disconnecting while earbuds stay connected)
+     * rather than a fallback to the built-in speaker.
+     */
+    fun resolvePrivateExternalOutputOnNoisy(): Boolean {
+        val previousRoute = activeRoute
+        val currentActiveRoute = gateway.getActiveOutputRoute()
+        val connectedRoutes = gateway.getConnectedOutputRoutes()
+        val now = clock()
+
+        // Case 1: Active route already switched to another private external output before AudioDeviceCallback ran.
+        if (previousRoute != null &&
+            currentActiveRoute != null &&
+            currentActiveRoute.isPrivateExternal &&
+            !isSamePhysicalDevice(previousRoute, currentActiveRoute)
+        ) {
+            if (isPlaybackActive) {
+                refreshActiveRoute()
+            }
+            recentPrivateHandoffAtMs = Long.MIN_VALUE
+            logger("AudioRouteVol: noisy treated as handoff ${previousRoute.key} -> ${currentActiveRoute.key}")
+            return true
+        }
+
+        // Case 2: AudioDeviceCallback already handled the private-to-private handoff just before noisy arrived.
+        val isRecentPrivateHandoff = recentPrivateHandoffAtMs != Long.MIN_VALUE &&
+            (now - recentPrivateHandoffAtMs) in 0L..settlingWindowMs
+        if (isRecentPrivateHandoff && currentActiveRoute?.isPrivateExternal == true) {
+            recentPrivateHandoffAtMs = Long.MIN_VALUE
+            logger("AudioRouteVol: noisy matched recent private handoff to ${currentActiveRoute.key}")
+            return true
+        }
+
+        // Case 3: Active route already fell back to speaker / non-private / null.
+        if (currentActiveRoute == null || !currentActiveRoute.isPrivateExternal) {
+            logger("AudioRouteVol: noisy confirmed speaker/non-private fallback (active=${currentActiveRoute?.key})")
+            return false
+        }
+
+        // Case 4: During BECOMING_NOISY_DELAY_MS Android may still report the disconnecting device as active.
+        val distinctPrivateRoutes = mutableListOf<AudioOutputRoute>()
+        for (route in connectedRoutes) {
+            if (!route.isPrivateExternal) continue
+            if (distinctPrivateRoutes.none { isSamePhysicalDevice(it, route) }) {
+                distinctPrivateRoutes.add(route)
+            }
+        }
+        val hasOtherPrivateOutput = if (previousRoute != null) {
+            distinctPrivateRoutes.any { !isSamePhysicalDevice(it, previousRoute) }
+        } else {
+            distinctPrivateRoutes.size >= 2
+        }
+        logger(
+            "AudioRouteVol: noisy delay check prev=${previousRoute?.key} active=${currentActiveRoute.key} " +
+                "privateCount=${distinctPrivateRoutes.size} handoff=$hasOtherPrivateOutput"
+        )
+        return hasOtherPrivateOutput
+    }
+
+    private fun isSamePhysicalDevice(a: AudioOutputRoute, b: AudioOutputRoute): Boolean {
+        if (a.key == b.key) return true
+        val isDualModeBtPair =
+            (a.category == AudioOutputCategory.BLUETOOTH_A2DP && b.category == AudioOutputCategory.BLUETOOTH_LE_HEADSET) ||
+                (a.category == AudioOutputCategory.BLUETOOTH_LE_HEADSET && b.category == AudioOutputCategory.BLUETOOTH_A2DP)
+        return isDualModeBtPair &&
+            a.displayLabel.isNotBlank() &&
+            b.displayLabel.isNotBlank() &&
+            a.displayLabel.equals(b.displayLabel, ignoreCase = true)
     }
 
     fun refreshActiveRoute(): Boolean {
@@ -302,6 +378,17 @@ class AudioRouteVolumeCoordinator(
         activeRoute = newRoute
         val now = clock()
         routeEnteredAtMs = now
+        recentPrivateHandoffAtMs = if (
+            previousRoute != null &&
+            newRoute != null &&
+            previousRoute.isPrivateExternal &&
+            newRoute.isPrivateExternal &&
+            !isSamePhysicalDevice(previousRoute, newRoute)
+        ) {
+            now
+        } else {
+            Long.MIN_VALUE
+        }
 
         if (newRoute == null) {
             logger("AudioRouteVol: active route cleared (was ${previousRoute?.key})")

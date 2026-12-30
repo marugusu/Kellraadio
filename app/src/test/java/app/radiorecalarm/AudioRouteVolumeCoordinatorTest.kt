@@ -55,11 +55,14 @@ class AudioRouteVolumeCoordinatorTest {
         var currentVolume: Int,
         var minVolume: Int = 0,
         var maxVolume: Int = 15,
-        var onSetVolume: ((Int) -> Unit)? = null
+        var onSetVolume: ((Int) -> Unit)? = null,
+        var connectedRoutes: List<AudioOutputRoute>? = null
     ) : AudioVolumeGateway {
         val writtenVolumes = mutableListOf<Int>()
 
         override fun getActiveOutputRoute(): AudioOutputRoute? = activeRoute
+        override fun getConnectedOutputRoutes(): List<AudioOutputRoute> =
+            connectedRoutes ?: listOfNotNull(activeRoute)
         override fun getCurrentMusicVolume(): Int = currentVolume
         override fun getMinMusicVolume(): Int = minVolume
         override fun getMaxMusicVolume(): Int = maxVolume
@@ -595,5 +598,136 @@ class AudioRouteVolumeCoordinatorTest {
         assertEquals(12, h.coordinator.getSavedVolume(car.key))
         assertEquals(7, h.coordinator.getSavedVolume(wired.key))
         assertEquals(2, h.store.data.size)
+    }
+
+    @Test
+    fun `resolvePrivateExternalOutputOnNoisy treats switched private route as handoff and restores volume`() {
+        val h = TestHarness(
+            initialRoute = car,
+            initialVolume = 13,
+            initialSaved = mapOf(car.key to 13, earbuds.key to 5)
+        )
+        h.coordinator.setPlaybackActive(true)
+
+        // Active route already moved to earbuds before AudioDeviceCallback ran
+        h.gateway.activeRoute = earbuds
+        h.gateway.currentVolume = 13
+        h.gateway.connectedRoutes = listOf(earbuds, speaker)
+
+        assertTrue(h.coordinator.resolvePrivateExternalOutputOnNoisy())
+        assertEquals(listOf(5), h.gateway.writtenVolumes)
+        assertEquals(5, h.gateway.currentVolume)
+        assertEquals(earbuds.key, h.coordinator.getCurrentRoute()?.key)
+    }
+
+    @Test
+    fun `resolvePrivateExternalOutputOnNoisy consumes recent handoff marker so next disconnect pauses`() {
+        val h = TestHarness(
+            initialRoute = car,
+            initialVolume = 13,
+            initialSaved = mapOf(car.key to 13, earbuds.key to 5)
+        )
+        h.coordinator.setPlaybackActive(true)
+
+        // AudioDeviceCallback ran first and switched car -> earbuds
+        h.gateway.connectedRoutes = listOf(earbuds, speaker)
+        h.switchRoute(earbuds, carriedOverVolume = 13)
+        assertEquals(listOf(5), h.gateway.writtenVolumes)
+
+        // First noisy belongs to the car disconnect handoff
+        assertTrue(h.coordinator.resolvePrivateExternalOutputOnNoisy())
+
+        // Subsequent noisy when only earbuds remain must NOT be treated as a handoff
+        assertFalse(h.coordinator.resolvePrivateExternalOutputOnNoisy())
+    }
+
+    @Test
+    fun `resolvePrivateExternalOutputOnNoisy detects other connected private output during noisy delay`() {
+        val bleHeadset = AudioOutputRoute(
+            key = "ble_headset:name:pixel_buds",
+            category = AudioOutputCategory.BLUETOOTH_LE_HEADSET,
+            displayLabel = "Pixel Buds"
+        )
+        val h = TestHarness(
+            initialRoute = car,
+            initialVolume = 13,
+            initialSaved = mapOf(car.key to 13, earbuds.key to 5)
+        )
+        h.coordinator.setPlaybackActive(true)
+
+        // During BECOMING_NOISY_DELAY_MS, car is still reported active while earbuds remain connected
+        h.gateway.connectedRoutes = listOf(car, earbuds, speaker)
+        assertTrue(h.coordinator.resolvePrivateExternalOutputOnNoisy())
+
+        h.gateway.connectedRoutes = listOf(car, wired, speaker)
+        assertTrue(h.coordinator.resolvePrivateExternalOutputOnNoisy())
+
+        h.gateway.connectedRoutes = listOf(car, bleHeadset, speaker)
+        assertTrue(h.coordinator.resolvePrivateExternalOutputOnNoisy())
+    }
+
+    @Test
+    fun `resolvePrivateExternalOutputOnNoisy returns false on genuine speaker fallback`() {
+        val h = TestHarness(
+            initialRoute = earbuds,
+            initialVolume = 5,
+            initialSaved = mapOf(earbuds.key to 5, speaker.key to 10)
+        )
+        h.coordinator.setPlaybackActive(true)
+
+        // Case A: disconnecting single earbuds still listed during BECOMING_NOISY_DELAY_MS
+        h.gateway.connectedRoutes = listOf(earbuds, speaker)
+        assertFalse(h.coordinator.resolvePrivateExternalOutputOnNoisy())
+
+        // Case B: already fell back to speaker
+        h.gateway.activeRoute = speaker
+        h.gateway.connectedRoutes = listOf(speaker)
+        assertFalse(h.coordinator.resolvePrivateExternalOutputOnNoisy())
+    }
+
+    @Test
+    fun `resolvePrivateExternalOutputOnNoisy treats dual-mode A2DP and BLE headset with same label as one device`() {
+        val a2dpBuds = AudioOutputRoute(
+            key = "bt_a2dp:addr:11:22:33:44:55:66",
+            category = AudioOutputCategory.BLUETOOTH_A2DP,
+            displayLabel = "Pixel Buds Pro 2"
+        )
+        val bleBuds = AudioOutputRoute(
+            key = "ble_headset:name:pixel_buds_pro_2",
+            category = AudioOutputCategory.BLUETOOTH_LE_HEADSET,
+            displayLabel = "pixel buds pro 2"
+        )
+        val h = TestHarness(
+            initialRoute = a2dpBuds,
+            initialVolume = 6
+        )
+        h.coordinator.setPlaybackActive(true)
+
+        h.gateway.connectedRoutes = listOf(a2dpBuds, bleBuds, speaker)
+        assertFalse(h.coordinator.resolvePrivateExternalOutputOnNoisy())
+
+        // Even if active route switched from A2DP to BLE on the same physical earbuds
+        h.gateway.activeRoute = bleBuds
+        assertFalse(h.coordinator.resolvePrivateExternalOutputOnNoisy())
+    }
+
+    @Test
+    fun `resolvePrivateExternalOutputOnNoisy never writes STREAM_MUSIC while playback is inactive`() {
+        val h = TestHarness(
+            initialRoute = car,
+            initialVolume = 13,
+            initialSaved = mapOf(car.key to 13, earbuds.key to 5)
+        )
+        h.coordinator.setPlaybackActive(true)
+        // Simulate muted recording or paused playback
+        h.coordinator.setPlaybackActive(false)
+
+        h.gateway.activeRoute = earbuds
+        h.gateway.currentVolume = 13
+        h.gateway.connectedRoutes = listOf(earbuds, speaker)
+
+        // Because playback is inactive, no STREAM_MUSIC write occurs
+        assertFalse(h.coordinator.resolvePrivateExternalOutputOnNoisy())
+        assertTrue(h.gateway.writtenVolumes.isEmpty())
     }
 }
