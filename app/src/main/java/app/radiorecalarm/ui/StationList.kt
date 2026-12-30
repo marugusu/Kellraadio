@@ -83,6 +83,7 @@ fun StationList(
     onEnterReorderMode: () -> Unit = {},
     onExitReorderMode: () -> Unit = {},
     onSaveFavoritesOrder: (List<RadioStation>) -> Unit = {},
+    landscapePlayerOnRight: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val configuration = LocalConfiguration.current
@@ -163,8 +164,13 @@ fun StationList(
         }
     }
 
-    // Landscape: start = 0.dp, kuna MainActivity-s on juba end = 12.dp. Kokku 12.dp.
-    val listPadding = if (isLandscape) PaddingValues(start = 0.dp, end = 12.dp) else PaddingValues(horizontal = 16.dp)
+    // Landscape (player on left): start = 0.dp, kuna MainActivity-s on juba end = 12.dp. Kokku 12.dp.
+    // Landscape (player on right): start = 12.dp ja end = 12.dp tasakaalustatud vahedeks.
+    val listPadding = when {
+        !isLandscape -> PaddingValues(horizontal = 16.dp)
+        landscapePlayerOnRight -> PaddingValues(horizontal = 12.dp)
+        else -> PaddingValues(start = 0.dp, end = 12.dp)
+    }
     var showColumnMenu by remember { mutableStateOf(false) }
 
     Column(modifier = modifier.fillMaxSize().padding(listPadding)) {

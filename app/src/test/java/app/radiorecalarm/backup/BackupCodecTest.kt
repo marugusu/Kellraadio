@@ -1,8 +1,10 @@
 package app.radiorecalarm.backup
 
+import android.content.SharedPreferences
 import app.radiorecalarm.Alarm
 import app.radiorecalarm.AppConfig
 import app.radiorecalarm.RadioStation
+import app.radiorecalarm.ui.DeviceDisplayPrefs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -325,5 +327,249 @@ class BackupCodecTest {
             stationsAfterRestore = listOf(curated)
         )
         assertNull(missing)
+    }
+
+    @Test
+    fun `backup export excludes device-specific landscape player on right setting`() {
+        val prefs = InMemorySharedPreferences(
+            mapOf(
+                "cols_portrait" to 3,
+                "cols_landscape" to 4,
+                AppConfig.UI.Layout.PREF_LANDSCAPE_PLAYER_ON_RIGHT to true
+            )
+        )
+
+        val settings = BackupCodec.readSettingsFromPrefs(prefs)
+        val encoded = BackupCodec.encode(
+            BackupCodec.createBackupData(
+                alarms = emptyList(),
+                stations = emptyList(),
+                settings = settings,
+                exportedAt = 1763890000000L
+            )
+        )
+
+        assertFalse(encoded.contains("landscape_player_on_right"))
+        assertFalse(encoded.contains("landscapePlayerOnRight"))
+    }
+
+    @Test
+    fun `backup restore preserves target device local or default landscape player on right setting`() {
+        val phoneBackupJson = """
+            {
+              "schemaVersion": 1,
+              "settings": {
+                "colsPortrait": 3,
+                "colsLandscape": 2,
+                "showFlags": false,
+                "hideRemoteStations": false,
+                "widgetTransparency": 0.4,
+                "landscapePlayerOnRight": false
+              }
+            }
+        """.trimIndent()
+
+        // 1. Unset TV restoring a phone backup keeps TV default (true)
+        val unsetTvPrefs = InMemorySharedPreferences()
+        val decoded = BackupCodec.decode(phoneBackupJson)
+        val sanitizedForUnsetTv = BackupCodec.sanitizeSettings(
+            raw = decoded.settings!!,
+            fallback = BackupCodec.readSettingsFromPrefs(unsetTvPrefs)
+        )
+        BackupCodec.writeSettingsToPrefs(unsetTvPrefs, sanitizedForUnsetTv)
+
+        assertEquals(3, unsetTvPrefs.getInt("cols_portrait", -1))
+        assertFalse(unsetTvPrefs.contains(AppConfig.UI.Layout.PREF_LANDSCAPE_PLAYER_ON_RIGHT))
+        assertTrue(DeviceDisplayPrefs.loadLandscapePlayerOnRight(unsetTvPrefs, isTvDevice = true))
+
+        // 2. TV with explicit true restoring phone backup keeps true
+        val explicitTvPrefs = InMemorySharedPreferences(
+            mapOf(AppConfig.UI.Layout.PREF_LANDSCAPE_PLAYER_ON_RIGHT to true)
+        )
+        val sanitizedForExplicitTv = BackupCodec.sanitizeSettings(
+            raw = decoded.settings!!,
+            fallback = BackupCodec.readSettingsFromPrefs(explicitTvPrefs)
+        )
+        BackupCodec.writeSettingsToPrefs(explicitTvPrefs, sanitizedForExplicitTv)
+
+        assertTrue(explicitTvPrefs.contains(AppConfig.UI.Layout.PREF_LANDSCAPE_PLAYER_ON_RIGHT))
+        assertTrue(DeviceDisplayPrefs.loadLandscapePlayerOnRight(explicitTvPrefs, isTvDevice = true))
+
+        // 3. Phone with explicit false restoring TV backup (with landscapePlayerOnRight: true) keeps false
+        val tvBackupJson = phoneBackupJson.replace("\"landscapePlayerOnRight\": false", "\"landscapePlayerOnRight\": true")
+        val explicitPhonePrefs = InMemorySharedPreferences(
+            mapOf(AppConfig.UI.Layout.PREF_LANDSCAPE_PLAYER_ON_RIGHT to false)
+        )
+        val decodedTv = BackupCodec.decode(tvBackupJson)
+        val sanitizedForPhone = BackupCodec.sanitizeSettings(
+            raw = decodedTv.settings!!,
+            fallback = BackupCodec.readSettingsFromPrefs(explicitPhonePrefs)
+        )
+        BackupCodec.writeSettingsToPrefs(explicitPhonePrefs, sanitizedForPhone)
+
+        assertTrue(explicitPhonePrefs.contains(AppConfig.UI.Layout.PREF_LANDSCAPE_PLAYER_ON_RIGHT))
+        assertFalse(DeviceDisplayPrefs.loadLandscapePlayerOnRight(explicitPhonePrefs, isTvDevice = false))
+    }
+
+    @Test
+    fun `backup export excludes device-specific show clock setting`() {
+        val prefs = InMemorySharedPreferences(
+            mapOf(
+                "cols_portrait" to 3,
+                "cols_landscape" to 4,
+                AppConfig.UI.Layout.PREF_SHOW_CLOCK to true
+            )
+        )
+
+        val settings = BackupCodec.readSettingsFromPrefs(prefs)
+        val encoded = BackupCodec.encode(
+            BackupCodec.createBackupData(
+                alarms = emptyList(),
+                stations = emptyList(),
+                settings = settings,
+                exportedAt = 1763890000000L
+            )
+        )
+
+        assertFalse(encoded.contains("show_clock"))
+        assertFalse(encoded.contains("showClock"))
+    }
+
+    @Test
+    fun `backup restore preserves target device local or default show clock setting`() {
+        val phoneBackupJson = """
+            {
+              "schemaVersion": 1,
+              "settings": {
+                "colsPortrait": 3,
+                "colsLandscape": 2,
+                "showFlags": false,
+                "hideRemoteStations": false,
+                "widgetTransparency": 0.4,
+                "showClock": false
+              }
+            }
+        """.trimIndent()
+
+        // 1. Unset TV restoring a phone backup keeps TV default (true)
+        val unsetTvPrefs = InMemorySharedPreferences()
+        val decoded = BackupCodec.decode(phoneBackupJson)
+        val sanitizedForUnsetTv = BackupCodec.sanitizeSettings(
+            raw = decoded.settings!!,
+            fallback = BackupCodec.readSettingsFromPrefs(unsetTvPrefs)
+        )
+        BackupCodec.writeSettingsToPrefs(unsetTvPrefs, sanitizedForUnsetTv)
+
+        assertEquals(3, unsetTvPrefs.getInt("cols_portrait", -1))
+        assertFalse(unsetTvPrefs.contains(AppConfig.UI.Layout.PREF_SHOW_CLOCK))
+        assertTrue(DeviceDisplayPrefs.loadShowClock(unsetTvPrefs, isTvDevice = true))
+
+        // 2. TV with explicit true restoring phone backup keeps true
+        val explicitTvPrefs = InMemorySharedPreferences(
+            mapOf(AppConfig.UI.Layout.PREF_SHOW_CLOCK to true)
+        )
+        val sanitizedForExplicitTv = BackupCodec.sanitizeSettings(
+            raw = decoded.settings!!,
+            fallback = BackupCodec.readSettingsFromPrefs(explicitTvPrefs)
+        )
+        BackupCodec.writeSettingsToPrefs(explicitTvPrefs, sanitizedForExplicitTv)
+
+        assertTrue(explicitTvPrefs.contains(AppConfig.UI.Layout.PREF_SHOW_CLOCK))
+        assertTrue(DeviceDisplayPrefs.loadShowClock(explicitTvPrefs, isTvDevice = true))
+
+        // 3. Phone with explicit false restoring TV backup (with showClock: true) keeps false
+        val tvBackupJson = phoneBackupJson.replace("\"showClock\": false", "\"showClock\": true")
+        val explicitPhonePrefs = InMemorySharedPreferences(
+            mapOf(AppConfig.UI.Layout.PREF_SHOW_CLOCK to false)
+        )
+        val decodedTv = BackupCodec.decode(tvBackupJson)
+        val sanitizedForPhone = BackupCodec.sanitizeSettings(
+            raw = decodedTv.settings!!,
+            fallback = BackupCodec.readSettingsFromPrefs(explicitPhonePrefs)
+        )
+        BackupCodec.writeSettingsToPrefs(explicitPhonePrefs, sanitizedForPhone)
+
+        assertTrue(explicitPhonePrefs.contains(AppConfig.UI.Layout.PREF_SHOW_CLOCK))
+        assertFalse(DeviceDisplayPrefs.loadShowClock(explicitPhonePrefs, isTvDevice = false))
+    }
+
+    private class InMemorySharedPreferences(
+        initial: Map<String, Any?> = emptyMap()
+    ) : SharedPreferences {
+        private val data = LinkedHashMap<String, Any?>(initial)
+
+        override fun getAll(): MutableMap<String, *> = LinkedHashMap(data)
+        override fun getString(key: String?, defValue: String?): String? =
+            (data[key] as? String) ?: defValue
+
+        @Suppress("UNCHECKED_CAST")
+        override fun getStringSet(key: String?, defValues: MutableSet<String>?): MutableSet<String>? =
+            (data[key] as? Set<String>)?.toMutableSet() ?: defValues
+
+        override fun getInt(key: String?, defValue: Int): Int = (data[key] as? Int) ?: defValue
+        override fun getLong(key: String?, defValue: Long): Long = (data[key] as? Long) ?: defValue
+        override fun getFloat(key: String?, defValue: Float): Float = (data[key] as? Float) ?: defValue
+        override fun getBoolean(key: String?, defValue: Boolean): Boolean =
+            (data[key] as? Boolean) ?: defValue
+
+        override fun contains(key: String?): Boolean = data.containsKey(key)
+
+        override fun edit(): SharedPreferences.Editor = EditorImpl()
+
+        override fun registerOnSharedPreferenceChangeListener(listener: SharedPreferences.OnSharedPreferenceChangeListener?) = Unit
+        override fun unregisterOnSharedPreferenceChangeListener(listener: SharedPreferences.OnSharedPreferenceChangeListener?) = Unit
+
+        private inner class EditorImpl : SharedPreferences.Editor {
+            private val pending = LinkedHashMap<String, Any?>()
+            private val removals = LinkedHashSet<String>()
+            private var clearAll = false
+
+            override fun putString(key: String?, value: String?) = apply {
+                if (key != null) { pending[key] = value; removals.remove(key) }
+            }
+
+            override fun putStringSet(key: String?, values: MutableSet<String>?) = apply {
+                if (key != null) { pending[key] = values?.toSet(); removals.remove(key) }
+            }
+
+            override fun putInt(key: String?, value: Int) = apply {
+                if (key != null) { pending[key] = value; removals.remove(key) }
+            }
+
+            override fun putLong(key: String?, value: Long) = apply {
+                if (key != null) { pending[key] = value; removals.remove(key) }
+            }
+
+            override fun putFloat(key: String?, value: Float) = apply {
+                if (key != null) { pending[key] = value; removals.remove(key) }
+            }
+
+            override fun putBoolean(key: String?, value: Boolean) = apply {
+                if (key != null) { pending[key] = value; removals.remove(key) }
+            }
+
+            override fun remove(key: String?) = apply {
+                if (key != null) { removals.add(key); pending.remove(key) }
+            }
+
+            override fun clear() = apply {
+                clearAll = true
+                pending.clear()
+                removals.clear()
+            }
+
+            override fun commit(): Boolean {
+                if (clearAll) data.clear()
+                removals.forEach { data.remove(it) }
+                pending.forEach { (k, v) ->
+                    if (v == null) data.remove(k) else data[k] = v
+                }
+                return true
+            }
+
+            override fun apply() {
+                commit()
+            }
+        }
     }
 }

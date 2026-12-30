@@ -417,4 +417,86 @@ class FullscreenPlayerContractTest {
             tabletSpec.artworkSizeDp in 450f..480f
         )
     }
+
+    @Test
+    fun `resolveFullscreenClockPlacement routes clock cleanly by setting and top bar mode`() {
+        assertEquals(
+            FullscreenClockPlacement.NONE,
+            resolveFullscreenClockPlacement(showClock = false, useFullWidthTopBar = true)
+        )
+        assertEquals(
+            FullscreenClockPlacement.NONE,
+            resolveFullscreenClockPlacement(showClock = false, useFullWidthTopBar = false)
+        )
+        assertEquals(
+            FullscreenClockPlacement.FULL_WIDTH_TOP_BAR,
+            resolveFullscreenClockPlacement(showClock = true, useFullWidthTopBar = true)
+        )
+        assertEquals(
+            FullscreenClockPlacement.COMPACT_LANDSCAPE_HEADER,
+            resolveFullscreenClockPlacement(showClock = true, useFullWidthTopBar = false)
+        )
+    }
+
+    @Test
+    fun `resolveFullscreenTopBarCenterX centers when space permits and clamps cleanly without overlap`() {
+        // Portrait clock-only: plenty of room -> dead center
+        assertEquals(
+            145,
+            resolveFullscreenTopBarCenterX(
+                totalWidth = 390,
+                leadingWidth = 48,
+                trailingWidth = 72,
+                centerWidth = 100,
+                gap = 8
+            )
+        )
+
+        // TV/tablet clock + recording: dead center
+        assertEquals(
+            400,
+            resolveFullscreenTopBarCenterX(
+                totalWidth = 960,
+                leadingWidth = 48,
+                trailingWidth = 220,
+                centerWidth = 160,
+                gap = 12
+            )
+        )
+
+        // Narrow portrait clock + recording: shifted left to avoid trailing cluster overlap
+        val narrowX = resolveFullscreenTopBarCenterX(
+            totalWidth = 360,
+            leadingWidth = 48,
+            trailingWidth = 160,
+            centerWidth = 120,
+            gap = 8
+        )
+        assertEquals(72, narrowX)
+        assertTrue(narrowX >= 48 + 8)
+        assertTrue(narrowX + 120 <= 360 - 160 - 8)
+
+        // Extreme narrow width edge case: clamped to minX without throwing or going negative
+        assertEquals(
+            56,
+            resolveFullscreenTopBarCenterX(
+                totalWidth = 180,
+                leadingWidth = 48,
+                trailingWidth = 140,
+                centerWidth = 80,
+                gap = 8
+            )
+        )
+    }
+
+    @Test
+    fun `layout specs depend solely on screen dimensions and stay stable per ADR-0012`() {
+        val portraitA = resolveFullscreenPortraitLayoutSpec(390f, 700f, hasSeekBar = false, hasRadioControls = true)
+        val portraitB = resolveFullscreenPortraitLayoutSpec(390f, 700f, hasSeekBar = false, hasRadioControls = true)
+        assertEquals(portraitA, portraitB)
+
+        val landscapeA = resolveFullscreenLandscapeLayoutSpec(960f, 470f, showFullWidthTopBar = true)
+        val landscapeB = resolveFullscreenLandscapeLayoutSpec(960f, 470f, showFullWidthTopBar = true)
+        assertEquals(landscapeA, landscapeB)
+    }
 }

@@ -107,6 +107,10 @@ object AppConfig {
             // Vasaku veeru (Player) laiuse osakaal
             const val PLAYER_WEIGHT_NORMAL = 0.5f
             const val PLAYER_WEIGHT_WIDE = 0.5f
+
+            // Seadmepõhised kuvaseaded (ADR-0014: välistatud BackupData varundusest)
+            const val PREF_LANDSCAPE_PLAYER_ON_RIGHT = "landscape_player_on_right"
+            const val PREF_SHOW_CLOCK = "show_clock"
         }
     }
 

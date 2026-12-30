@@ -3,8 +3,10 @@ package app.radiorecalarm.ui
 import android.content.res.Configuration
 import android.os.Build
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -91,6 +93,8 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -103,6 +107,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
@@ -128,7 +133,8 @@ fun FullscreenPlayerOverlay(
     playbackController: FullscreenPlaybackController,
     onSaveToSpotify: () -> Unit,
     onDismiss: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    clockState: ClockDisplayState? = null
 ) {
     val density = LocalDensity.current
     val dismissThresholdPx = with(density) { 120.dp.toPx() }
@@ -225,6 +231,7 @@ fun FullscreenPlayerOverlay(
                 playbackController = playbackController,
                 onSaveToSpotify = onSaveToSpotify,
                 onDismiss = onDismiss,
+                clockState = clockState,
                 topBarDragModifier = Modifier.draggable(
                     orientation = Orientation.Vertical,
                     state = rememberDraggableState { delta ->
@@ -255,14 +262,20 @@ fun FullscreenPlayerScreen(
     modifier: Modifier = Modifier,
     topBarDragModifier: Modifier = Modifier,
     contentNestedScrollConnection: NestedScrollConnection? = null,
-    playButtonFocusRequester: FocusRequester? = null
+    playButtonFocusRequester: FocusRequester? = null,
+    clockState: ClockDisplayState? = null
 ) {
     val config = LocalConfiguration.current
     val context = LocalContext.current
     val view = LocalView.current
+    val isTvDevice = remember(context) { isTv(context) }
     val isLandscapeWide = config.orientation == Configuration.ORIENTATION_LANDSCAPE &&
         config.screenWidthDp >= AppConfig.UI.Layout.WIDTH_THRESHOLD_WIDE_SCREEN_DP
     val useFullWidthTopBar = !isLandscapeWide || shouldUseFullWidthLandscapeTopBar(config.screenHeightDp)
+    val clockPlacement = resolveFullscreenClockPlacement(
+        showClock = clockState != null,
+        useFullWidthTopBar = useFullWidthTopBar
+    )
 
     val liveBroadcastLabel = stringResource(R.string.live_broadcast)
     val visibility = remember(mediaState, liveBroadcastLabel) {
@@ -351,6 +364,13 @@ fun FullscreenPlayerScreen(
                     bitrate = mediaState.bitrate,
                     playbackStatus = playbackState.playbackStatusLabel,
                     recordingIndicator = playbackState.recordingIndicator,
+                    clockState = if (clockPlacement == FullscreenClockPlacement.FULL_WIDTH_TOP_BAR) {
+                        clockState
+                    } else {
+                        null
+                    },
+                    isTvDevice = isTvDevice,
+                    screenWidthDp = config.screenWidthDp,
                     onDismiss = onDismiss,
                     modifier = topBarDragModifier
                 )
@@ -455,6 +475,11 @@ fun FullscreenPlayerScreen(
                                     bitrate = mediaState.bitrate,
                                     playbackStatus = playbackState.playbackStatusLabel,
                                     recordingIndicator = playbackState.recordingIndicator,
+                                    clockState = if (clockPlacement == FullscreenClockPlacement.COMPACT_LANDSCAPE_HEADER) {
+                                        clockState
+                                    } else {
+                                        null
+                                    },
                                     modifier = topBarDragModifier
                                 )
                             }
@@ -668,6 +693,9 @@ private fun FullscreenPlayerTopBar(
     bitrate: String,
     playbackStatus: String,
     recordingIndicator: FullscreenRecordingIndicatorState?,
+    clockState: ClockDisplayState?,
+    isTvDevice: Boolean,
+    screenWidthDp: Int,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -690,67 +718,235 @@ private fun FullscreenPlayerTopBar(
                 .background(Color.White.copy(alpha = 0.28f))
         )
 
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            IconButton(
-                onClick = {
-                    view.performHapticTap()
-                    onDismiss()
-                },
-                modifier = Modifier.size(48.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.KeyboardArrowDown,
-                    contentDescription = stringResource(R.string.action_close),
-                    tint = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.size(28.dp)
-                )
-            }
-
-            Crossfade(
-                targetState = stationName to subtitle,
-                animationSpec = tween(durationMillis = 300),
-                label = "topbar_station_crossfade",
+        if (clockState == null) {
+            Row(
                 modifier = Modifier
-                    .weight(1f)
-                    .padding(horizontal = 8.dp)
-            ) { (displayStation, displaySubtitle) ->
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalAlignment = Alignment.CenterHorizontally
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(
+                    onClick = {
+                        view.performHapticTap()
+                        onDismiss()
+                    },
+                    modifier = Modifier.size(48.dp)
                 ) {
-                    Text(
-                        text = displayStation,
-                        style = MaterialTheme.typography.titleMedium.copy(
-                            fontSize = 18.sp,
-                            lineHeight = 22.sp
-                        ),
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        textAlign = TextAlign.Center
-                    )
-                    Text(
-                        text = displaySubtitle.ifBlank { " " },
-                        style = MaterialTheme.typography.labelMedium,
-                        color = if (displaySubtitle.isBlank()) {
-                            Color.Transparent
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                        textAlign = TextAlign.Center
+                    Icon(
+                        imageVector = Icons.Rounded.KeyboardArrowDown,
+                        contentDescription = stringResource(R.string.action_close),
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(28.dp)
                     )
                 }
-            }
 
-            if (recordingIndicator?.isRecording == true) {
-                RecordingLiveBadge(durationMs = recordingIndicator.durationMs)
-            } else {
-                Spacer(modifier = Modifier.width(48.dp))
+                Crossfade(
+                    targetState = stationName to subtitle,
+                    animationSpec = tween(durationMillis = 300),
+                    label = "topbar_station_crossfade",
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(horizontal = 8.dp)
+                ) { (displayStation, displaySubtitle) ->
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            text = displayStation,
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontSize = 18.sp,
+                                lineHeight = 22.sp
+                            ),
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            textAlign = TextAlign.Center
+                        )
+                        Text(
+                            text = displaySubtitle.ifBlank { " " },
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (displaySubtitle.isBlank()) {
+                                Color.Transparent
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                }
+
+                if (recordingIndicator?.isRecording == true) {
+                    RecordingLiveBadge(durationMs = recordingIndicator.durationMs)
+                } else {
+                    Spacer(modifier = Modifier.width(48.dp))
+                }
             }
+        } else {
+            val isRecording = recordingIndicator?.isRecording == true
+            val isWideTopBar = screenWidthDp >= AppConfig.UI.Layout.WIDTH_THRESHOLD_WIDE_SCREEN_DP
+            val clockTier = resolveFullscreenTopBarClockTier(
+                isTvDevice = isTvDevice,
+                screenWidthDp = screenWidthDp,
+                isRecording = isRecording
+            )
+
+            BalancedTopBarRow(
+                gap = if (isWideTopBar) 12.dp else 6.dp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                leading = {
+                    IconButton(
+                        onClick = {
+                            view.performHapticTap()
+                            onDismiss()
+                        },
+                        modifier = Modifier.size(48.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.KeyboardArrowDown,
+                            contentDescription = stringResource(R.string.action_close),
+                            tint = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(28.dp)
+                        )
+                    }
+                },
+                center = {
+                    AnimatedContent(
+                        targetState = stationName to subtitle,
+                        transitionSpec = {
+                            fadeIn(animationSpec = tween(durationMillis = 300)) togetherWith
+                                fadeOut(animationSpec = tween(durationMillis = 300))
+                        },
+                        contentAlignment = Alignment.Center,
+                        label = "topbar_station_crossfade"
+                    ) { (displayStation, displaySubtitle) ->
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(
+                                text = displayStation,
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    fontSize = 18.sp,
+                                    lineHeight = 22.sp
+                                ),
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                textAlign = TextAlign.Center,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = displaySubtitle.ifBlank { " " },
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (displaySubtitle.isBlank()) {
+                                    Color.Transparent
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                textAlign = TextAlign.Center,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                },
+                trailing = {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(if (isWideTopBar) 10.dp else 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (isRecording) {
+                            RecordingLiveBadge(
+                                durationMs = recordingIndicator.durationMs,
+                                compact = !isWideTopBar
+                            )
+                        }
+                        FullscreenTopBarClock(
+                            clockState = clockState,
+                            tier = clockTier,
+                            modifier = Modifier.padding(end = if (isWideTopBar) 8.dp else 4.dp)
+                        )
+                    }
+                }
+            )
+        }
+    }
+}
+
+@Composable
+private fun BalancedTopBarRow(
+    gap: Dp,
+    leading: @Composable () -> Unit,
+    center: @Composable () -> Unit,
+    trailing: @Composable () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Layout(
+        modifier = modifier,
+        content = {
+            Box(modifier = Modifier.layoutId("leading")) { leading() }
+            Box(modifier = Modifier.layoutId("center")) { center() }
+            Box(modifier = Modifier.layoutId("trailing")) { trailing() }
+        }
+    ) { measurables, constraints ->
+        val gapPx = gap.roundToPx()
+        val leadingMeasurable = measurables.first { it.layoutId == "leading" }
+        val centerMeasurable = measurables.first { it.layoutId == "center" }
+        val trailingMeasurable = measurables.first { it.layoutId == "trailing" }
+
+        val childConstraints = constraints.copy(minWidth = 0, minHeight = 0)
+        val leadingPlaceable = leadingMeasurable.measure(childConstraints)
+        val trailingPlaceable = trailingMeasurable.measure(
+            childConstraints.copy(
+                maxWidth = if (constraints.hasBoundedWidth) {
+                    (constraints.maxWidth - leadingPlaceable.width - gapPx).coerceAtLeast(0)
+                } else {
+                    Constraints.Infinity
+                }
+            )
+        )
+        val centerMaxWidth = if (constraints.hasBoundedWidth) {
+            (constraints.maxWidth - leadingPlaceable.width - trailingPlaceable.width - (gapPx * 2))
+                .coerceAtLeast(0)
+        } else {
+            Constraints.Infinity
+        }
+        val centerPlaceable = centerMeasurable.measure(
+            childConstraints.copy(maxWidth = centerMaxWidth)
+        )
+
+        val totalWidth = if (constraints.hasBoundedWidth) {
+            constraints.maxWidth
+        } else {
+            leadingPlaceable.width + gapPx + centerPlaceable.width + gapPx + trailingPlaceable.width
+        }
+        val totalHeight = maxOf(
+            constraints.minHeight,
+            leadingPlaceable.height,
+            centerPlaceable.height,
+            trailingPlaceable.height
+        )
+
+        val centerX = resolveFullscreenTopBarCenterX(
+            totalWidth = totalWidth,
+            leadingWidth = leadingPlaceable.width,
+            trailingWidth = trailingPlaceable.width,
+            centerWidth = centerPlaceable.width,
+            gap = gapPx
+        )
+
+        layout(totalWidth, totalHeight) {
+            leadingPlaceable.placeRelative(
+                x = 0,
+                y = (totalHeight - leadingPlaceable.height) / 2
+            )
+            centerPlaceable.placeRelative(
+                x = centerX,
+                y = (totalHeight - centerPlaceable.height) / 2
+            )
+            trailingPlaceable.placeRelative(
+                x = (totalWidth - trailingPlaceable.width).coerceAtLeast(0),
+                y = (totalHeight - trailingPlaceable.height) / 2
+            )
         }
     }
 }
@@ -782,6 +978,7 @@ private fun CompactLandscapeStationHeader(
     bitrate: String,
     playbackStatus: String,
     recordingIndicator: FullscreenRecordingIndicatorState?,
+    clockState: ClockDisplayState?,
     modifier: Modifier = Modifier
 ) {
     val cleanStation = stationName.trim()
@@ -789,6 +986,8 @@ private fun CompactLandscapeStationHeader(
         formatFullscreenTopBarSubtitle(bitrate = bitrate, playbackStatus = playbackStatus)
     }
     val isRecording = recordingIndicator?.isRecording == true
+    val hasClock = clockState != null
+    val alignStart = isRecording || hasClock
     val stationColor = MaterialTheme.colorScheme.onSurface
     val subtitleColor = MaterialTheme.colorScheme.onSurfaceVariant
     val stationStyle = MaterialTheme.typography.titleMedium.copy(
@@ -801,13 +1000,13 @@ private fun CompactLandscapeStationHeader(
             .fillMaxWidth()
             .heightIn(min = 24.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = if (isRecording) Arrangement.Start else Arrangement.Center
+        horizontalArrangement = if (alignStart) Arrangement.Start else Arrangement.Center
     ) {
         Crossfade(
             targetState = cleanStation to subtitle,
             animationSpec = tween(durationMillis = 260),
             label = "compact_landscape_header_crossfade",
-            modifier = Modifier.weight(1f, fill = isRecording)
+            modifier = Modifier.weight(1f, fill = alignStart)
         ) { (displayStation, displaySubtitle) ->
             val headerText = buildAnnotatedString {
                 if (displayStation.isNotEmpty()) {
@@ -838,11 +1037,30 @@ private fun CompactLandscapeStationHeader(
             Text(
                 text = headerText,
                 style = stationStyle,
-                textAlign = if (isRecording) TextAlign.Start else TextAlign.Center,
-                modifier = if (isRecording) Modifier.fillMaxWidth() else Modifier
+                textAlign = if (alignStart) TextAlign.Start else TextAlign.Center,
+                maxLines = if (hasClock) 1 else Int.MAX_VALUE,
+                overflow = if (hasClock) TextOverflow.Ellipsis else TextOverflow.Clip,
+                modifier = if (alignStart) Modifier.fillMaxWidth() else Modifier
             )
         }
-        if (isRecording) {
+        if (hasClock) {
+            Spacer(modifier = Modifier.width(if (isRecording) 6.dp else 8.dp))
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (isRecording) {
+                    RecordingLiveBadge(
+                        durationMs = recordingIndicator.durationMs,
+                        compact = true
+                    )
+                }
+                FullscreenCompactHeaderClock(
+                    clockState = clockState,
+                    dense = isRecording
+                )
+            }
+        } else if (isRecording) {
             Spacer(modifier = Modifier.width(8.dp))
             RecordingLiveBadge(durationMs = recordingIndicator.durationMs)
         }
@@ -958,7 +1176,10 @@ private fun FullscreenLyricsBlock(
 }
 
 @Composable
-private fun RecordingLiveBadge(durationMs: Long) {
+private fun RecordingLiveBadge(
+    durationMs: Long,
+    compact: Boolean = false
+) {
     val infiniteTransition = rememberInfiniteTransition(label = "fullscreen_rec_dot")
     val alpha by infiniteTransition.animateFloat(
         initialValue = 0.25f,
@@ -971,26 +1192,38 @@ private fun RecordingLiveBadge(durationMs: Long) {
     )
     Surface(
         color = MaterialTheme.colorScheme.error.copy(alpha = 0.16f),
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(if (compact) 10.dp else 12.dp),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.55f))
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            modifier = Modifier.padding(
+                horizontal = if (compact) 7.dp else 10.dp,
+                vertical = if (compact) 3.dp else 6.dp
+            ),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 6.dp)
         ) {
             Box(
                 modifier = Modifier
-                    .size(8.dp)
+                    .size(if (compact) 6.dp else 8.dp)
                     .clip(CircleShape)
                     .background(MaterialTheme.colorScheme.error.copy(alpha = alpha))
             )
             Text(
                 text = "REC ${formatMmSsTimer(durationMs)}",
-                style = MaterialTheme.typography.labelMedium,
+                style = if (compact) {
+                    MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 11.sp,
+                        lineHeight = 14.sp,
+                        fontFeatureSettings = "tnum"
+                    )
+                } else {
+                    MaterialTheme.typography.labelMedium
+                },
                 color = MaterialTheme.colorScheme.error,
                 fontWeight = FontWeight.Bold,
-                maxLines = 1
+                maxLines = 1,
+                softWrap = false
             )
         }
     }
@@ -1651,6 +1884,234 @@ private fun FullscreenPlayerTabletLandscapePreview() {
                 )
             ),
             playbackController = NoOpFullscreenPlaybackController
+        )
+    }
+}
+
+@Preview(name = "Portrait - Clock ON", showBackground = true, backgroundColor = 0xFF0A0C10, widthDp = 390, heightDp = 820)
+@Composable
+private fun FullscreenPlayerPortraitClockPreview() {
+    KellraadioTheme {
+        FullscreenPlayerScreen(
+            mediaState = FullscreenPlayerMediaState(
+                stationName = "Raadio Elmar",
+                title = "Kauges külas",
+                artist = "Curly Strings",
+                bitrate = "128 kbps",
+                streamUrl = "https://example.com/elmar",
+                info = SongAdditionalInfo(
+                    album = "Üle ilma",
+                    year = "2014",
+                    genre = "Folk",
+                    durationMs = 212_000L
+                )
+            ),
+            playbackState = FullscreenPlaybackState(
+                isPlaying = true,
+                playbackStatusLabel = "Mängib",
+                canPlayPause = true,
+                canSkipPrevious = true,
+                canSkipNext = true,
+                radioControls = FullscreenRadioControlsState(
+                    isFavorite = true,
+                    canToggleFavorite = true,
+                    canRecord = true,
+                    canOpenSleepTimer = true,
+                    canOpenAlarm = true
+                )
+            ),
+            playbackController = NoOpFullscreenPlaybackController,
+            clockState = ClockDisplayState(timeText = "09:42", dateText = "K, 30. dets")
+        )
+    }
+}
+
+@Preview(name = "Portrait - Clock ON + Recording (12h)", showBackground = true, backgroundColor = 0xFF0A0C10, widthDp = 360, heightDp = 640)
+@Composable
+private fun FullscreenPlayerPortraitClockRecordingPreview() {
+    KellraadioTheme {
+        FullscreenPlayerScreen(
+            mediaState = FullscreenPlayerMediaState(
+                stationName = "Raadio Elmar",
+                title = "Kauges külas",
+                artist = "Curly Strings",
+                bitrate = "128 kbps",
+                streamUrl = "https://example.com/elmar"
+            ),
+            playbackState = FullscreenPlaybackState(
+                isPlaying = true,
+                playbackStatusLabel = "Playing",
+                canPlayPause = true,
+                canSkipPrevious = true,
+                canSkipNext = true,
+                recordingIndicator = FullscreenRecordingIndicatorState(
+                    isRecording = true,
+                    durationMs = 83_000L,
+                    savedCount = 2
+                ),
+                radioControls = FullscreenRadioControlsState(
+                    isFavorite = true,
+                    canToggleFavorite = true,
+                    isRecording = true,
+                    canRecord = true,
+                    canOpenSleepTimer = true,
+                    canOpenAlarm = true
+                )
+            ),
+            playbackController = NoOpFullscreenPlaybackController,
+            clockState = ClockDisplayState(timeText = "9:42 AM", dateText = "Wed, Dec 30")
+        )
+    }
+}
+
+@Preview(name = "Compact Landscape - Clock ON", showBackground = true, backgroundColor = 0xFF0A0C10, widthDp = 840, heightDp = 400)
+@Composable
+private fun FullscreenPlayerCompactLandscapeClockPreview() {
+    KellraadioTheme {
+        FullscreenPlayerScreen(
+            mediaState = FullscreenPlayerMediaState(
+                stationName = "Rock FM",
+                title = "Back in Black",
+                artist = "AC/DC",
+                bitrate = "192 kbps",
+                streamUrl = "https://example.com/rock",
+                info = SongAdditionalInfo(
+                    album = "Back in Black",
+                    year = "1980",
+                    genre = "Rock",
+                    durationMs = 255_000L
+                )
+            ),
+            playbackState = FullscreenPlaybackState(
+                isPlaying = true,
+                playbackStatusLabel = "Mängib",
+                canPlayPause = true,
+                canSkipPrevious = true,
+                canSkipNext = true,
+                radioControls = FullscreenRadioControlsState(
+                    isFavorite = true,
+                    canToggleFavorite = true,
+                    canRecord = true,
+                    canOpenSleepTimer = true,
+                    canOpenAlarm = true
+                )
+            ),
+            playbackController = NoOpFullscreenPlaybackController,
+            clockState = ClockDisplayState(timeText = "14:05", dateText = "K, 30. dets")
+        )
+    }
+}
+
+@Preview(name = "Compact Landscape - Clock ON + Recording", showBackground = true, backgroundColor = 0xFF0A0C10, widthDp = 840, heightDp = 400)
+@Composable
+private fun FullscreenPlayerCompactLandscapeClockRecordingPreview() {
+    KellraadioTheme {
+        FullscreenPlayerScreen(
+            mediaState = FullscreenPlayerMediaState(
+                stationName = "Rock FM",
+                title = "Back in Black",
+                artist = "AC/DC",
+                bitrate = "192 kbps",
+                streamUrl = "https://example.com/rock"
+            ),
+            playbackState = FullscreenPlaybackState(
+                isPlaying = true,
+                playbackStatusLabel = "Mängib",
+                canPlayPause = true,
+                canSkipPrevious = true,
+                canSkipNext = true,
+                recordingIndicator = FullscreenRecordingIndicatorState(
+                    isRecording = true,
+                    durationMs = 125_000L,
+                    savedCount = 1
+                ),
+                radioControls = FullscreenRadioControlsState(
+                    isFavorite = true,
+                    canToggleFavorite = true,
+                    isRecording = true,
+                    canRecord = true,
+                    canOpenSleepTimer = true,
+                    canOpenAlarm = true
+                )
+            ),
+            playbackController = NoOpFullscreenPlaybackController,
+            clockState = ClockDisplayState(timeText = "14:05", dateText = "K, 30. dets")
+        )
+    }
+}
+
+@Preview(name = "TV Landscape - Clock ON", showBackground = true, backgroundColor = 0xFF0A0C10, widthDp = 960, heightDp = 540)
+@Composable
+private fun FullscreenPlayerTvLandscapeClockPreview() {
+    KellraadioTheme {
+        FullscreenPlayerScreen(
+            mediaState = FullscreenPlayerMediaState(
+                stationName = "Vikerraadio",
+                title = "Vikerraadio",
+                artist = "Aktuaalne kaamera",
+                bitrate = "128 kbps",
+                streamUrl = "https://example.com/viker"
+            ),
+            playbackState = FullscreenPlaybackState(
+                isPlaying = true,
+                playbackStatusLabel = "Mängib",
+                canPlayPause = true,
+                canSkipPrevious = true,
+                canSkipNext = true,
+                radioControls = FullscreenRadioControlsState(
+                    isFavorite = true,
+                    canToggleFavorite = true,
+                    canRecord = true,
+                    canOpenSleepTimer = true,
+                    canOpenAlarm = true
+                )
+            ),
+            playbackController = NoOpFullscreenPlaybackController,
+            clockState = ClockDisplayState(timeText = "21:38", dateText = "K, 30. dets")
+        )
+    }
+}
+
+@Preview(name = "TV Landscape - Clock ON + Recording", showBackground = true, backgroundColor = 0xFF0A0C10, widthDp = 960, heightDp = 540)
+@Composable
+private fun FullscreenPlayerTvLandscapeClockRecordingPreview() {
+    KellraadioTheme {
+        FullscreenPlayerScreen(
+            mediaState = FullscreenPlayerMediaState(
+                stationName = "R2 Rock",
+                title = "One",
+                artist = "METALLICA",
+                bitrate = "320 kbps",
+                streamUrl = "https://example.com/r2rock",
+                info = SongAdditionalInfo(
+                    album = "...And Justice for All",
+                    year = "1988",
+                    genre = "Metal",
+                    durationMs = 446_000L
+                )
+            ),
+            playbackState = FullscreenPlaybackState(
+                isPlaying = true,
+                playbackStatusLabel = "Mängib",
+                canPlayPause = true,
+                canSkipPrevious = true,
+                canSkipNext = true,
+                recordingIndicator = FullscreenRecordingIndicatorState(
+                    isRecording = true,
+                    durationMs = 45_000L,
+                    savedCount = 1
+                ),
+                radioControls = FullscreenRadioControlsState(
+                    isFavorite = false,
+                    canToggleFavorite = true,
+                    isRecording = true,
+                    canRecord = true,
+                    canOpenSleepTimer = true,
+                    canOpenAlarm = true
+                )
+            ),
+            playbackController = NoOpFullscreenPlaybackController,
+            clockState = ClockDisplayState(timeText = "21:38", dateText = "K, 30. dets")
         )
     }
 }

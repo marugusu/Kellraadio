@@ -77,6 +77,8 @@ fun SettingsScreen(
     isRefreshing: Boolean,
     colsPortrait: Int,
     colsLandscape: Int,
+    landscapePlayerOnRight: Boolean = false,
+    showClock: Boolean = false,
     showFlags: Boolean,
     hideRemoteStations: Boolean,
     widgetTransparency: Float,
@@ -92,6 +94,8 @@ fun SettingsScreen(
     onToggleHideRemoteStations: (Boolean) -> Unit,
     onColsPortraitChange: (Int) -> Unit,
     onColsLandscapeChange: (Int) -> Unit,
+    onToggleLandscapePlayerOnRight: (Boolean) -> Unit = {},
+    onToggleShowClock: (Boolean) -> Unit = {},
     onRefresh: () -> Unit,
     onResetOrder: () -> Unit,
     onWidgetTransparencyChange: (Float) -> Unit,
@@ -118,6 +122,12 @@ fun SettingsScreen(
 ) {
     val context = LocalContext.current
     val isLandscape = LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+    val contentStartPadding = when {
+        !isLandscape -> 16.dp
+        landscapePlayerOnRight -> 12.dp
+        else -> 8.dp
+    }
+    val contentEndPadding = if (isLandscape && landscapePlayerOnRight) 12.dp else 16.dp
     val appVersion = getAppVersionName(context)
     val scrollState = rememberScrollState()
 
@@ -183,7 +193,7 @@ fun SettingsScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(48.dp)
-                .padding(start = if (isLandscape) 8.dp else 16.dp, end = 16.dp)
+                .padding(start = contentStartPadding, end = contentEndPadding)
                 .padding(top = if (isLandscape) 12.dp else 0.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -202,8 +212,8 @@ fun SettingsScreen(
                 .fillMaxSize()
                 .verticalScroll(scrollState)
                 .padding(
-                    start = if (isLandscape) 8.dp else 16.dp,
-                    end = 16.dp,
+                    start = contentStartPadding,
+                    end = contentEndPadding,
                     top = if (isLandscape) 4.dp else 0.dp
                 ),
             verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -289,6 +299,46 @@ fun SettingsScreen(
                     title = stringResource(R.string.settings_landscape),
                     selectedCount = colsLandscape,
                     onSelected = onColsLandscapeChange
+                )
+
+                SettingsDivider()
+
+                // Rõhtpaigutuses mängija paremal (TV vaikimisi sees, telefon/tahvel väljas)
+                SettingsRow(
+                    headline = stringResource(R.string.settings_landscape_player_on_right),
+                    supporting = stringResource(R.string.settings_landscape_player_on_right_desc),
+                    icon = Icons.Default.SwapHoriz,
+                    onClick = { onToggleLandscapePlayerOnRight(!landscapePlayerOnRight) },
+                    trailingContent = {
+                        Switch(
+                            checked = landscapePlayerOnRight,
+                            onCheckedChange = { onToggleLandscapePlayerOnRight(it) },
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = MaterialTheme.colorScheme.primary,
+                                checkedTrackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.3f)
+                            )
+                        )
+                    }
+                )
+
+                SettingsDivider()
+
+                // Kuva kella (TV vaikimisi sees, telefon/tahvel väljas)
+                SettingsRow(
+                    headline = stringResource(R.string.settings_show_clock),
+                    supporting = stringResource(R.string.settings_show_clock_desc),
+                    icon = Icons.Default.Schedule,
+                    onClick = { onToggleShowClock(!showClock) },
+                    trailingContent = {
+                        Switch(
+                            checked = showClock,
+                            onCheckedChange = { onToggleShowClock(it) },
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = MaterialTheme.colorScheme.primary,
+                                checkedTrackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.3f)
+                            )
+                        )
+                    }
                 )
 
                 SettingsDivider()
@@ -1373,6 +1423,7 @@ private fun SettingsScreenPreview() {
             isRefreshing = false,
             colsPortrait = 3,
             colsLandscape = 3,
+            landscapePlayerOnRight = true,
             showFlags = true,
             hideRemoteStations = false,
             widgetTransparency = 0.25f,
@@ -1384,6 +1435,7 @@ private fun SettingsScreenPreview() {
             onToggleHideRemoteStations = {},
             onColsPortraitChange = {},
             onColsLandscapeChange = {},
+            onToggleLandscapePlayerOnRight = {},
             onRefresh = {},
             onResetOrder = {},
             onWidgetTransparencyChange = {},
