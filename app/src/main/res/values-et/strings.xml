@@ -118,6 +118,8 @@
     <string name="settings_grid_layout">Kanalite ruudustik</string>
     <string name="settings_portrait">Püstine vaade (Portrait)</string>
     <string name="settings_landscape">Külili vaade (Landscape)</string>
+    <string name="settings_landscape_player_on_right">Mängija paremal</string>
+    <string name="settings_landscape_player_on_right_desc">Kuva rõhtvaates kanalid ja sisu vasakul ning mängija paremal</string>
     <string name="settings_show_flags">Näita riigitunnust (EE, LV...)</string>
     <string name="settings_show_flags_desc">Kuva kanali kaardi nurgas riigitunnust</string>
     <string name="settings_widget_transparency">Vidina läbipaistvus</string>

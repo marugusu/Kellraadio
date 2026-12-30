@@ -26,6 +26,7 @@ import app.radiorecalarm.RadioStation
 import app.radiorecalarm.RadioStationRepository
 import app.radiorecalarm.StationApiService
 import app.radiorecalarm.StationListFilter
+import app.radiorecalarm.isTv
 import app.radiorecalarm.backup.BackupCodec
 import app.radiorecalarm.backup.BackupData
 import app.radiorecalarm.backup.PendingBackupImport
@@ -328,6 +329,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             selectedStationId = prefs.getInt("last_selected_id", -1),
             colsPortrait = prefs.getInt("cols_portrait", 2),
             colsLandscape = prefs.getInt("cols_landscape", 2),
+            landscapePlayerOnRight = DeviceDisplayPrefs.loadLandscapePlayerOnRight(prefs, isTv(context)),
             showFlags = prefs.getBoolean("show_flags", true),
             widgetTransparency = prefs.getFloat("widget_transparency", 0.25f),
             hideRemoteStations = prefs.getBoolean("hide_remote_stations", false),
@@ -816,6 +818,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setColsLandscape(cols: Int) {
         _uiState.update { it.copy(colsLandscape = cols) }
         prefs.edit().putInt("cols_landscape", cols).apply()
+    }
+
+    fun setLandscapePlayerOnRight(enabled: Boolean) {
+        _uiState.update { it.copy(landscapePlayerOnRight = enabled) }
+        DeviceDisplayPrefs.saveLandscapePlayerOnRight(prefs, enabled)
     }
 
     fun toggleFlags(show: Boolean) {

@@ -92,6 +92,7 @@ fun RecordingsScreen(
     activeRecordingFilePath: String = "",
     onStopRecording: () -> Unit = {},
     onClearHistory: (() -> Unit)? = null,
+    landscapePlayerOnRight: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val historyItems by repository.historyItems.collectAsState(initial = emptyList())
@@ -99,6 +100,12 @@ fun RecordingsScreen(
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val startPadding = when {
+        !isLandscape -> 16.dp
+        landscapePlayerOnRight -> 12.dp
+        else -> 8.dp
+    }
+    val endPadding = if (isLandscape && landscapePlayerOnRight) 12.dp else 16.dp
     val scope = rememberCoroutineScope()
 
     var activeSubTab by rememberSaveable { mutableStateOf(0) }
@@ -180,6 +187,7 @@ fun RecordingsScreen(
         RecordingsHeader(
             activeSubTab = activeSubTab,
             isLandscape = isLandscape,
+            landscapePlayerOnRight = landscapePlayerOnRight,
             showSearchBar = showSearchBar,
             hasHistory = historyItems.isNotEmpty(),
             hasClearHistoryAction = onClearHistory != null,
@@ -198,7 +206,7 @@ fun RecordingsScreen(
             contentColor = MaterialTheme.colorScheme.primary,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = if (isLandscape) 8.dp else 16.dp)
+                .padding(start = startPadding, end = if (isLandscape && landscapePlayerOnRight) 12.dp else if (isLandscape) 8.dp else 16.dp)
         ) {
             Tab(
                 selected = activeSubTab == 0,
@@ -229,7 +237,7 @@ fun RecordingsScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(start = if (isLandscape) 8.dp else 16.dp, end = 16.dp)
+                .padding(start = startPadding, end = endPadding)
         ) {
             if (activeSubTab == 0) {
                 AnimatedVisibility(
@@ -573,6 +581,7 @@ fun RecordingsScreen(
 private fun RecordingsHeader(
     activeSubTab: Int,
     isLandscape: Boolean,
+    landscapePlayerOnRight: Boolean,
     showSearchBar: Boolean,
     hasHistory: Boolean,
     hasClearHistoryAction: Boolean,
@@ -581,11 +590,17 @@ private fun RecordingsHeader(
     onOpenDatePicker: () -> Unit,
     onClearHistoryClick: () -> Unit
 ) {
+    val startPadding = when {
+        !isLandscape -> 16.dp
+        landscapePlayerOnRight -> 12.dp
+        else -> 8.dp
+    }
+    val endPadding = if (isLandscape && landscapePlayerOnRight) 12.dp else 16.dp
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .height(48.dp)
-            .padding(start = if (isLandscape) 8.dp else 16.dp, end = 16.dp)
+            .padding(start = startPadding, end = endPadding)
             .padding(top = if (isLandscape) 12.dp else 0.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween

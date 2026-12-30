@@ -49,9 +49,15 @@ fun AlarmsScreen(
     onAddAlarm: () -> Unit,
     onToggleAlarm: (Alarm) -> Unit,
     onEditAlarm: (Alarm) -> Unit,
+    landscapePlayerOnRight: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val isLandscape = LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+    val horizontalPadding = when {
+        !isLandscape -> 16.dp
+        landscapePlayerOnRight -> 12.dp
+        else -> 8.dp
+    }
     val view = LocalView.current
     val context = LocalContext.current
 
@@ -77,7 +83,7 @@ fun AlarmsScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(48.dp)
-                .padding(horizontal = if (isLandscape) 8.dp else 16.dp)
+                .padding(horizontal = horizontalPadding)
                 .padding(top = if (isLandscape) 12.dp else 0.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
@@ -155,8 +161,8 @@ fun AlarmsScreen(
         } else {
             LazyColumn(
                 contentPadding = PaddingValues(
-                    start = if (isLandscape) 8.dp else 16.dp,
-                    end = if (isLandscape) 8.dp else 16.dp,
+                    start = horizontalPadding,
+                    end = horizontalPadding,
                     top = 4.dp,
                     bottom = 16.dp
                 ),

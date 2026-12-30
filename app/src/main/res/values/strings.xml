@@ -118,6 +118,8 @@
     <string name="settings_grid_layout">Channel Grid</string>
     <string name="settings_portrait">Portrait view</string>
     <string name="settings_landscape">Landscape view</string>
+    <string name="settings_landscape_player_on_right">Player on the right</string>
+    <string name="settings_landscape_player_on_right_desc">Show channels and content on the left and the player on the right in landscape view</string>
     <string name="settings_show_flags">Show country code (EE, LV...)</string>
     <string name="settings_show_flags_desc">Display country code in the corner of station card</string>
     <string name="settings_widget_transparency">Widget Transparency</string>

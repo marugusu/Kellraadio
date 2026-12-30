@@ -232,135 +232,139 @@ fun RaadioEkraan(
         if (isLandscape) {
         val isLargeScreenHeight = config.screenHeightDp >= AppConfig.UI.Layout.HEIGHT_THRESHOLD_LARGE_LANDSCAPE_DP
 
-        Row(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
-            NavigationRail(containerColor = MaterialTheme.colorScheme.background, contentColor = MaterialTheme.colorScheme.onSurface) {
-                val railItemColors = NavigationRailItemDefaults.colors(
-                    indicatorColor = Color.Transparent,
-                    selectedIconColor = MaterialTheme.colorScheme.primary,
-                    selectedTextColor = MaterialTheme.colorScheme.primary,
-                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
-                )
-
-                Spacer(modifier = Modifier.weight(1f))
-                NavigationRailItem(selected = state.currentTab == 0, onClick = { mainViewModel.onTabSelected(0) }, icon = { Icon(Icons.Default.Radio, null) }, label = { NavItemLabel(navRadioTitle) }, colors = railItemColors)
-                NavigationRailItem(selected = state.currentTab == 1, onClick = { mainViewModel.onTabSelected(1) }, icon = { Icon(Icons.Default.Alarm, null) }, label = { NavItemLabel(navAlarmsTitle) }, colors = railItemColors)
-                NavigationRailItem(selected = state.currentTab == 2, onClick = { mainViewModel.onTabSelected(2) }, icon = { Icon(Icons.Default.LibraryMusic, null) }, label = { NavItemLabel(navRecordingsTitle) }, colors = railItemColors)
-                NavigationRailItem(selected = state.currentTab == 3, onClick = { mainViewModel.onTabSelected(3) }, icon = { Icon(Icons.Default.AddCircleOutline, null) }, label = { NavItemLabel(navAddTitle) }, colors = railItemColors)
-                NavigationRailItem(
-                    selected = state.currentTab == 4,
-                    onClick = { mainViewModel.onTabSelected(4) },
-                    icon = {
-                        BadgedBox(badge = { if (state.hasAvailableUpdate) Badge() }) {
-                            Icon(Icons.Default.Settings, null)
-                        }
-                    },
-                    label = { NavItemLabel(navSettingsTitle) },
-                    colors = railItemColors
-                )
-                Spacer(modifier = Modifier.weight(1f))
-            }
-            VerticalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant)
-
-            Column(modifier = Modifier.weight(playerWeight).fillMaxHeight().padding(start = 12.dp, top = 12.dp, bottom = 16.dp, end = 12.dp)) {
-                Box(modifier = Modifier.fillMaxWidth()) {
-                    PlayerControls(
-                        selectedStation = selectedStation,
-                        activeStationName = state.activeStationName,
-                        isPlaying = state.isPlaying,
-                        parsedTitle = state.parsedTitle,
-                        parsedArtist = state.parsedArtist,
-                        parsedExtra = state.parsedExtra,
-                        playerStatus = state.playerStatus,
-                        bitrateInfo = state.bitrate,
-                        alarmInfo = alarmInfoForUI,
-                        alarmDays = alarmDaysForUI,
-                        sleepTimerMillis = state.sleepTimerRemaining,
-                        isFavorite = selectedStation?.isFavorite ?: false,
-                        songInfo = songInfo,
-                        isRecording = state.isRecording,
-                        isMutedRecording = state.isMutedRecording,
-                        recordingDuration = state.recordingDuration,
-                        recordingCount = state.recordingCount,
-                        onInfoClick = mainViewModel::openSongInfo,
-                        onPlayPause = mainViewModel::onPlayPauseClicked,
-                        onSleepClick = mainViewModel::openSleepTimerDialog,
-                        onAlarmClick = {
-                            if (state.currentTab == 3) Toast.makeText(context, context.getString(R.string.error_station_not_found), Toast.LENGTH_SHORT).show()
-                            else if (state.alarms.isNotEmpty()) mainViewModel.onTabSelected(1)
-                            else mainViewModel.openAlarmDialog(null)
-                        },
-                        onAlarmLongClick = { nextAlarmInfo?.second?.let { mainViewModel.openAlarmDialog(it) } },
-                        onToggleFavorite = {
-                            if (selectedStation != null) { mainViewModel.onToggleFavorite(selectedStation) }
-                        },
-                        onRecordClick = mainViewModel::onRecordClicked,
-                        modifier = Modifier.fillMaxWidth()
+        LandscapeSplitLayout(
+            playerOnRight = state.landscapePlayerOnRight,
+            playerWeight = playerWeight,
+            modifier = Modifier.fillMaxSize().statusBarsPadding(),
+            navigationRail = {
+                NavigationRail(containerColor = MaterialTheme.colorScheme.background, contentColor = MaterialTheme.colorScheme.onSurface) {
+                    val railItemColors = NavigationRailItemDefaults.colors(
+                        indicatorColor = Color.Transparent,
+                        selectedIconColor = MaterialTheme.colorScheme.primary,
+                        selectedTextColor = MaterialTheme.colorScheme.primary,
+                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
                     )
-                }
 
-                if (hasSelectedOrActiveStation) {
-                    if (isLargeScreenHeight) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .weight(1f)
-                                .padding(top = 12.dp)
-                                .clip(RoundedCornerShape(8.dp))
-                                .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(8.dp))
-                                .background(
-                                    brush = Brush.verticalGradient(
-                                        colors = listOf(
-                                            MaterialTheme.colorScheme.surface,
-                                            Color(0xFF0C0E14)
+                    Spacer(modifier = Modifier.weight(1f))
+                    NavigationRailItem(selected = state.currentTab == 0, onClick = { mainViewModel.onTabSelected(0) }, icon = { Icon(Icons.Default.Radio, null) }, label = { NavItemLabel(navRadioTitle) }, colors = railItemColors)
+                    NavigationRailItem(selected = state.currentTab == 1, onClick = { mainViewModel.onTabSelected(1) }, icon = { Icon(Icons.Default.Alarm, null) }, label = { NavItemLabel(navAlarmsTitle) }, colors = railItemColors)
+                    NavigationRailItem(selected = state.currentTab == 2, onClick = { mainViewModel.onTabSelected(2) }, icon = { Icon(Icons.Default.LibraryMusic, null) }, label = { NavItemLabel(navRecordingsTitle) }, colors = railItemColors)
+                    NavigationRailItem(selected = state.currentTab == 3, onClick = { mainViewModel.onTabSelected(3) }, icon = { Icon(Icons.Default.AddCircleOutline, null) }, label = { NavItemLabel(navAddTitle) }, colors = railItemColors)
+                    NavigationRailItem(
+                        selected = state.currentTab == 4,
+                        onClick = { mainViewModel.onTabSelected(4) },
+                        icon = {
+                            BadgedBox(badge = { if (state.hasAvailableUpdate) Badge() }) {
+                                Icon(Icons.Default.Settings, null)
+                            }
+                        },
+                        label = { NavItemLabel(navSettingsTitle) },
+                        colors = railItemColors
+                    )
+                    Spacer(modifier = Modifier.weight(1f))
+                }
+            },
+            playerPane = {
+                Column(modifier = Modifier.fillMaxSize().padding(start = 12.dp, top = 12.dp, bottom = 16.dp, end = 12.dp)) {
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        PlayerControls(
+                            selectedStation = selectedStation,
+                            activeStationName = state.activeStationName,
+                            isPlaying = state.isPlaying,
+                            parsedTitle = state.parsedTitle,
+                            parsedArtist = state.parsedArtist,
+                            parsedExtra = state.parsedExtra,
+                            playerStatus = state.playerStatus,
+                            bitrateInfo = state.bitrate,
+                            alarmInfo = alarmInfoForUI,
+                            alarmDays = alarmDaysForUI,
+                            sleepTimerMillis = state.sleepTimerRemaining,
+                            isFavorite = selectedStation?.isFavorite ?: false,
+                            songInfo = songInfo,
+                            isRecording = state.isRecording,
+                            isMutedRecording = state.isMutedRecording,
+                            recordingDuration = state.recordingDuration,
+                            recordingCount = state.recordingCount,
+                            onInfoClick = mainViewModel::openSongInfo,
+                            onPlayPause = mainViewModel::onPlayPauseClicked,
+                            onSleepClick = mainViewModel::openSleepTimerDialog,
+                            onAlarmClick = {
+                                if (state.currentTab == 3) Toast.makeText(context, context.getString(R.string.error_station_not_found), Toast.LENGTH_SHORT).show()
+                                else if (state.alarms.isNotEmpty()) mainViewModel.onTabSelected(1)
+                                else mainViewModel.openAlarmDialog(null)
+                            },
+                            onAlarmLongClick = { nextAlarmInfo?.second?.let { mainViewModel.openAlarmDialog(it) } },
+                            onToggleFavorite = {
+                                if (selectedStation != null) { mainViewModel.onToggleFavorite(selectedStation) }
+                            },
+                            onRecordClick = mainViewModel::onRecordClicked,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+
+                    if (hasSelectedOrActiveStation) {
+                        if (isLargeScreenHeight) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f)
+                                    .padding(top = 12.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(8.dp))
+                                    .background(
+                                        brush = Brush.verticalGradient(
+                                            colors = listOf(
+                                                MaterialTheme.colorScheme.surface,
+                                                Color(0xFF0C0E14)
+                                            )
                                         )
                                     )
+                            ) {
+                                val currentTrackId = songInfo?.spotifyTrackId
+                                val landscapeTitle = state.parsedTitle.ifBlank { resolvedStationName }
+                                SongInfoContentLandscape(
+                                    artist = state.parsedArtist,
+                                    title = landscapeTitle,
+                                    stationName = resolvedStationName,
+                                    stationIconUrl = activeStationIconUrl,
+                                    bitrate = state.bitrate,
+                                    streamUrl = resolvedStreamUrl,
+                                    info = songInfo ?: SongAdditionalInfo(),
+                                    isLoadingLyrics = isFetchingInfo && songInfo?.lyrics.isNullOrBlank(),
+                                    showSpotifySaveButton = spotifyState.isConnected && !currentTrackId.isNullOrBlank(),
+                                    isSpotifyTrackSaved = currentTrackId != null && spotifyState.savedTrackIds.contains(currentTrackId),
+                                    isSpotifySaveInProgress = currentTrackId != null && spotifyState.savingTrackIds.contains(currentTrackId),
+                                    onSaveToSpotify = {
+                                        coroutineScope.launch {
+                                            saveTrackToSpotifyWithFeedback(context, currentTrackId)
+                                        }
+                                    },
+                                    onOpenFullSheet = mainViewModel::openSongInfo
                                 )
-                        ) {
-                            val currentTrackId = songInfo?.spotifyTrackId
-                            val landscapeTitle = state.parsedTitle.ifBlank { resolvedStationName }
-                            SongInfoContentLandscape(
-                                artist = state.parsedArtist,
-                                title = landscapeTitle,
-                                stationName = resolvedStationName,
-                                stationIconUrl = activeStationIconUrl,
-                                bitrate = state.bitrate,
-                                streamUrl = resolvedStreamUrl,
-                                info = songInfo ?: SongAdditionalInfo(),
-                                isLoadingLyrics = isFetchingInfo && songInfo?.lyrics.isNullOrBlank(),
-                                showSpotifySaveButton = spotifyState.isConnected && !currentTrackId.isNullOrBlank(),
-                                isSpotifyTrackSaved = currentTrackId != null && spotifyState.savedTrackIds.contains(currentTrackId),
-                                isSpotifySaveInProgress = currentTrackId != null && spotifyState.savingTrackIds.contains(currentTrackId),
-                                onSaveToSpotify = {
-                                    coroutineScope.launch {
-                                        saveTrackToSpotifyWithFeedback(context, currentTrackId)
-                                    }
-                                },
-                                onOpenFullSheet = mainViewModel::openSongInfo
-                            )
-                        }
-                    } else {
-                        AnimatedVisibility(visible = !state.showSongInfoSheet, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
-                            SongInfoTeaser(
-                                info = songInfo,
-                                isLoading = isFetchingInfo,
-                                artist = state.parsedArtist,
-                                title = state.parsedTitle,
-                                stationName = resolvedStationName,
-                                playbackStatus = effectivePlayerStatus,
-                                stationIconUrl = activeStationIconUrl,
-                                enabled = hasSelectedOrActiveStation,
-                                onClick = mainViewModel::openSongInfo,
-                                shape = RoundedCornerShape(8.dp),
-                                modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
-                                backgroundBrush = Brush.verticalGradient(colors = listOf(MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.colorScheme.background))
-                            )
+                            }
+                        } else {
+                            AnimatedVisibility(visible = !state.showSongInfoSheet, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+                                SongInfoTeaser(
+                                    info = songInfo,
+                                    isLoading = isFetchingInfo,
+                                    artist = state.parsedArtist,
+                                    title = state.parsedTitle,
+                                    stationName = resolvedStationName,
+                                    playbackStatus = effectivePlayerStatus,
+                                    stationIconUrl = activeStationIconUrl,
+                                    enabled = hasSelectedOrActiveStation,
+                                    onClick = mainViewModel::openSongInfo,
+                                    shape = RoundedCornerShape(8.dp),
+                                    modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                                    backgroundBrush = Brush.verticalGradient(colors = listOf(MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.colorScheme.background))
+                                )
+                            }
                         }
                     }
                 }
-            }
-
-            Box(modifier = Modifier.weight(1f - playerWeight).fillMaxHeight()) {
+            },
+            contentPane = {
                 ContentScreens(
                     state = state,
                     spotifyState = spotifyState,
@@ -372,7 +376,7 @@ fun RaadioEkraan(
                     context = context
                 )
             }
-        }
+        )
     } else {
         Scaffold(
             modifier = Modifier.fillMaxSize().statusBarsPadding(),
@@ -705,7 +709,8 @@ fun ContentScreens(
                 isReorderMode = state.isReorderMode,
                 onEnterReorderMode = viewModel::enterReorderMode,
                 onExitReorderMode = viewModel::exitReorderMode,
-                onSaveFavoritesOrder = viewModel::saveFavoritesOrder
+                onSaveFavoritesOrder = viewModel::saveFavoritesOrder,
+                landscapePlayerOnRight = state.landscapePlayerOnRight
             )
         }
         1 -> AlarmsScreen(
@@ -713,7 +718,8 @@ fun ContentScreens(
             stations = allStations,
             onAddAlarm = { viewModel.openAlarmDialog(null) },
             onToggleAlarm = viewModel::toggleAlarm,
-            onEditAlarm = { alarm -> viewModel.openAlarmDialog(alarm) }
+            onEditAlarm = { alarm -> viewModel.openAlarmDialog(alarm) },
+            landscapePlayerOnRight = state.landscapePlayerOnRight
         )
         2 -> RecordingsScreen(
             repository = viewModel.stationRepository,
@@ -739,7 +745,8 @@ fun ContentScreens(
             recordingCount = state.recordingCount,
             activeRecordingFilePath = state.activeRecordingFilePath,
             onStopRecording = viewModel::onRecordClicked,
-            onClearHistory = viewModel::clearHistory
+            onClearHistory = viewModel::clearHistory,
+            landscapePlayerOnRight = state.landscapePlayerOnRight
         )
         3 -> SearchScreen(
             repository = viewModel.stationRepository,
@@ -759,6 +766,7 @@ fun ContentScreens(
             },
             onStopPlayback = viewModel::stopPlayback,
             onSaveStation = { name, url, country, category, iconUrl -> viewModel.saveUserStation(name, url, country, category, iconUrl) },
+            landscapePlayerOnRight = state.landscapePlayerOnRight,
             viewModel = searchViewModel
         )
         4 -> {
@@ -781,6 +789,7 @@ fun ContentScreens(
                 isRefreshing = state.isRefreshing,
                 colsPortrait = state.colsPortrait,
                 colsLandscape = state.colsLandscape,
+                landscapePlayerOnRight = state.landscapePlayerOnRight,
                 showFlags = state.showFlags,
                 hideRemoteStations = state.hideRemoteStations,
                 widgetTransparency = state.widgetTransparency,
@@ -796,6 +805,7 @@ fun ContentScreens(
                 onToggleHideRemoteStations = viewModel::toggleHideRemoteStations,
                 onColsPortraitChange = viewModel::setColsPortrait,
                 onColsLandscapeChange = viewModel::setColsLandscape,
+                onToggleLandscapePlayerOnRight = viewModel::setLandscapePlayerOnRight,
                 onRefresh = viewModel::refreshStations,
                 onResetOrder = viewModel::openResetOrderDialog,
                 onWidgetTransparencyChange = viewModel::setWidgetTransparency,

@@ -105,6 +105,7 @@ fun SearchScreen(
     onPlayTest: (String, String, Boolean) -> Unit,
     onStopPlayback: () -> Unit = {},
     onSaveStation: (String, String, String, String, String) -> Unit,
+    landscapePlayerOnRight: Boolean = false,
     modifier: Modifier = Modifier,
     viewModel: SearchViewModel = viewModel(factory = SearchViewModelFactory(repository))
 ) {
@@ -171,6 +172,7 @@ fun SearchScreen(
         onAddResult = { station ->
             viewModel.openManualAddDialog(station)
         },
+        landscapePlayerOnRight = landscapePlayerOnRight,
         modifier = modifier
     )
 
@@ -246,9 +248,21 @@ private fun SearchScreenContent(
     listState: LazyListState,
     onPlayResult: (RadioBrowserStation, Boolean) -> Unit,
     onAddResult: (RadioBrowserStation) -> Unit,
+    landscapePlayerOnRight: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val startPadding = when {
+        !isLandscape -> 16.dp
+        landscapePlayerOnRight -> 12.dp
+        else -> 8.dp
+    }
+    val endPadding = if (isLandscape && landscapePlayerOnRight) 12.dp else 16.dp
+    val bodyHorizontalPadding = when {
+        !isLandscape -> 16.dp
+        landscapePlayerOnRight -> 12.dp
+        else -> 8.dp
+    }
     val estoniaName = remember { getCachedCountryDisplayName("EE").ifBlank { "Estonia" } }
     val quickPresets = remember(estoniaName) {
         listOf(
@@ -267,7 +281,7 @@ private fun SearchScreenContent(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(48.dp)
-                .padding(start = if (isLandscape) 8.dp else 16.dp, end = 16.dp)
+                .padding(start = startPadding, end = endPadding)
                 .padding(top = if (isLandscape) 12.dp else 0.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -284,7 +298,7 @@ private fun SearchScreenContent(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = if (isLandscape) 8.dp else 16.dp)
+                .padding(horizontal = bodyHorizontalPadding)
         ) {
             OutlinedTextField(
                 value = query,
