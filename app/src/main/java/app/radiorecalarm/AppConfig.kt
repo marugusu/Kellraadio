@@ -124,6 +124,15 @@ object AppConfig {
         const val WAKELOCK_TIMEOUT_MS = 30_000L
     }
 
+    // --- 5b. VÄLJUNDSEADME-PÕHINE HELITUGEVUSE MÄLU ---
+    object Audio {
+        const val VOLUME_PREFS_NAME = "AudioRouteVolumePrefs"
+        const val ROUTE_SETTLING_WINDOW_MS = 1500L
+        const val AVRCP_VERIFY_DELAY_MS = 500L
+        const val PROGRAMMATIC_WRITE_GUARD_MS = 500L
+        const val MAX_STORED_ROUTES = 64
+    }
+
     // --- 6. SALVESTAMISE SEADED ---
     object Recording {
         const val MIN_DURATION_SECONDS = 15L

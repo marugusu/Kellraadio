@@ -114,6 +114,9 @@ class RadioService : Service() {
     private val interruptionPolicy = RecordingInterruptionPolicy()
     private lateinit var audioManager: AudioManager
     private var audioFocusRequest: AudioFocusRequest? = null
+    private val mainHandler by lazy { Handler(Looper.getMainLooper()) }
+    private lateinit var audioVolumeGateway: AndroidAudioVolumeGateway
+    private lateinit var audioRouteVolumeCoordinator: AudioRouteVolumeCoordinator
 
     private val recordingCoordinator by lazy {
         StreamRecordingCoordinator(
@@ -593,6 +596,7 @@ class RadioService : Service() {
             updateWidget()
 
             if (isPlaying) {
+                syncAudioRouteVolumePlaybackState()
                 val isLocal = PlaybackStatusSync.isLocalStreamUri(currentStreamUrl)
                 if (!isLocal && (pendingAutoRecord || isContinuousRecordingEnabled()) && !userManuallyStoppedRecordingForCurrentStation && !isRecording) {
                     startRecording(forceUnsplitShow = unsplitShowModeForCurrentRecording)
@@ -643,6 +647,7 @@ class RadioService : Service() {
         }
 
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            syncAudioRouteVolumePlaybackState()
             if (playWhenReady) {
                 cancelIdleTimeout()
                 updateMediaSessionCustomLayout()
@@ -835,12 +840,22 @@ class RadioService : Service() {
         audioFocusRequest?.let { audioManager.abandonAudioFocusRequest(it) }
     }
 
+    private fun syncAudioRouteVolumePlaybackState() {
+        if (!::audioRouteVolumeCoordinator.isInitialized) return
+        val isAudiblePlaybackActive = ::player.isInitialized &&
+            player.playWhenReady &&
+            !interruptionPolicy.isMutedRecording &&
+            !interruptionPolicy.wasSuppressedByTransientLoss
+        audioRouteVolumeCoordinator.setPlaybackActive(isAudiblePlaybackActive)
+    }
+
     private fun applyInterruptionAction(action: InterruptionAction) {
         if (!::player.isInitialized) return
         when (action) {
             InterruptionAction.None -> Unit
             is InterruptionAction.SetVolume -> {
                 player.volume = action.volume
+                syncAudioRouteVolumePlaybackState()
                 sendRecordingStatus()
                 updateNotification()
             }
@@ -853,6 +868,7 @@ class RadioService : Service() {
                     abandonAudioFocus()
                 }
                 player.pause()
+                syncAudioRouteVolumePlaybackState()
                 if (wakeLock?.isHeld == true) wakeLock?.release()
                 sendRecordingStatus()
                 updateNotification()
@@ -863,6 +879,7 @@ class RadioService : Service() {
                 bufferingWatchdogJob = null
                 cancelIdleTimeout()
                 player.playWhenReady = false
+                syncAudioRouteVolumePlaybackState()
                 updateNotification()
             }
             is InterruptionAction.ResumeAfterCall -> {
@@ -875,6 +892,7 @@ class RadioService : Service() {
                         if (action.restorePlayWhenReady || !player.playWhenReady) {
                             player.playWhenReady = true
                         }
+                        syncAudioRouteVolumePlaybackState()
                         requestAudioFocus()
                         retryPlaybackWithoutMetadataWipe("CALL_ENDED_FOCUS_RESTORED")
                         updateExternalDevices(currentTitle, currentArtist)
@@ -887,6 +905,7 @@ class RadioService : Service() {
                     delay(300)
                     if (::player.isInitialized && !interruptionPolicy.isMutedRecording) {
                         player.volume = 1.0f
+                        syncAudioRouteVolumePlaybackState()
                         requestAudioFocus()
                         sendRecordingStatus()
                         updateNotification()
@@ -1200,6 +1219,20 @@ class RadioService : Service() {
             .setHandleAudioBecomingNoisy(false).build()
 
         audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        audioVolumeGateway = AndroidAudioVolumeGateway(this, audioManager, mainHandler)
+        audioRouteVolumeCoordinator = AudioRouteVolumeCoordinator(
+            gateway = audioVolumeGateway,
+            store = SharedPreferencesAudioRouteVolumeStore(
+                getSharedPreferences(AppConfig.Audio.VOLUME_PREFS_NAME, Context.MODE_PRIVATE)
+            ),
+            scheduler = HandlerDelayedTaskScheduler(mainHandler),
+            clock = { SystemClock.elapsedRealtime() },
+            logger = { msg -> Log.d(TAG, msg) }
+        )
+        audioVolumeGateway.startObserving(
+            onRouteChanged = { audioRouteVolumeCoordinator.onRouteChanged() },
+            onVolumeChanged = { vol -> audioRouteVolumeCoordinator.onVolumeChanged(vol) }
+        )
         ContextCompat.registerReceiver(
             this,
             noisyReceiver,
@@ -1752,6 +1785,9 @@ class RadioService : Service() {
 
     private fun stopRadio(isError: Boolean = false) {
         isCurrentlyPlaying = false
+        if (::audioRouteVolumeCoordinator.isInitialized) {
+            audioRouteVolumeCoordinator.setPlaybackActive(false)
+        }
         cancelIdleTimeout()
         if (wakeLock?.isHeld == true) wakeLock?.release()
         interruptionPolicy.onUserPauseOrStop()
@@ -1885,6 +1921,12 @@ class RadioService : Service() {
         isCurrentlyPlaying = false
         isCurrentlyRecording = false
         currentActiveStreamUrl = ""
+        if (::audioRouteVolumeCoordinator.isInitialized) {
+            audioRouteVolumeCoordinator.setPlaybackActive(false)
+        }
+        if (::audioVolumeGateway.isInitialized) {
+            audioVolumeGateway.stopObserving()
+        }
         cancelIdleTimeout()
         if (wakeLock?.isHeld == true) wakeLock?.release()
         val connectivityManager = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
