@@ -411,6 +411,88 @@ class BackupCodecTest {
         assertFalse(DeviceDisplayPrefs.loadLandscapePlayerOnRight(explicitPhonePrefs, isTvDevice = false))
     }
 
+    @Test
+    fun `backup export excludes device-specific show clock setting`() {
+        val prefs = InMemorySharedPreferences(
+            mapOf(
+                "cols_portrait" to 3,
+                "cols_landscape" to 4,
+                AppConfig.UI.Layout.PREF_SHOW_CLOCK to true
+            )
+        )
+
+        val settings = BackupCodec.readSettingsFromPrefs(prefs)
+        val encoded = BackupCodec.encode(
+            BackupCodec.createBackupData(
+                alarms = emptyList(),
+                stations = emptyList(),
+                settings = settings,
+                exportedAt = 1763890000000L
+            )
+        )
+
+        assertFalse(encoded.contains("show_clock"))
+        assertFalse(encoded.contains("showClock"))
+    }
+
+    @Test
+    fun `backup restore preserves target device local or default show clock setting`() {
+        val phoneBackupJson = """
+            {
+              "schemaVersion": 1,
+              "settings": {
+                "colsPortrait": 3,
+                "colsLandscape": 2,
+                "showFlags": false,
+                "hideRemoteStations": false,
+                "widgetTransparency": 0.4,
+                "showClock": false
+              }
+            }
+        """.trimIndent()
+
+        // 1. Unset TV restoring a phone backup keeps TV default (true)
+        val unsetTvPrefs = InMemorySharedPreferences()
+        val decoded = BackupCodec.decode(phoneBackupJson)
+        val sanitizedForUnsetTv = BackupCodec.sanitizeSettings(
+            raw = decoded.settings!!,
+            fallback = BackupCodec.readSettingsFromPrefs(unsetTvPrefs)
+        )
+        BackupCodec.writeSettingsToPrefs(unsetTvPrefs, sanitizedForUnsetTv)
+
+        assertEquals(3, unsetTvPrefs.getInt("cols_portrait", -1))
+        assertFalse(unsetTvPrefs.contains(AppConfig.UI.Layout.PREF_SHOW_CLOCK))
+        assertTrue(DeviceDisplayPrefs.loadShowClock(unsetTvPrefs, isTvDevice = true))
+
+        // 2. TV with explicit true restoring phone backup keeps true
+        val explicitTvPrefs = InMemorySharedPreferences(
+            mapOf(AppConfig.UI.Layout.PREF_SHOW_CLOCK to true)
+        )
+        val sanitizedForExplicitTv = BackupCodec.sanitizeSettings(
+            raw = decoded.settings!!,
+            fallback = BackupCodec.readSettingsFromPrefs(explicitTvPrefs)
+        )
+        BackupCodec.writeSettingsToPrefs(explicitTvPrefs, sanitizedForExplicitTv)
+
+        assertTrue(explicitTvPrefs.contains(AppConfig.UI.Layout.PREF_SHOW_CLOCK))
+        assertTrue(DeviceDisplayPrefs.loadShowClock(explicitTvPrefs, isTvDevice = true))
+
+        // 3. Phone with explicit false restoring TV backup (with showClock: true) keeps false
+        val tvBackupJson = phoneBackupJson.replace("\"showClock\": false", "\"showClock\": true")
+        val explicitPhonePrefs = InMemorySharedPreferences(
+            mapOf(AppConfig.UI.Layout.PREF_SHOW_CLOCK to false)
+        )
+        val decodedTv = BackupCodec.decode(tvBackupJson)
+        val sanitizedForPhone = BackupCodec.sanitizeSettings(
+            raw = decodedTv.settings!!,
+            fallback = BackupCodec.readSettingsFromPrefs(explicitPhonePrefs)
+        )
+        BackupCodec.writeSettingsToPrefs(explicitPhonePrefs, sanitizedForPhone)
+
+        assertTrue(explicitPhonePrefs.contains(AppConfig.UI.Layout.PREF_SHOW_CLOCK))
+        assertFalse(DeviceDisplayPrefs.loadShowClock(explicitPhonePrefs, isTvDevice = false))
+    }
+
     private class InMemorySharedPreferences(
         initial: Map<String, Any?> = emptyMap()
     ) : SharedPreferences {

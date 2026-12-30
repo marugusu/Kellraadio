@@ -330,6 +330,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             colsPortrait = prefs.getInt("cols_portrait", 2),
             colsLandscape = prefs.getInt("cols_landscape", 2),
             landscapePlayerOnRight = DeviceDisplayPrefs.loadLandscapePlayerOnRight(prefs, isTv(context)),
+            showClock = DeviceDisplayPrefs.loadShowClock(prefs, isTv(context)),
             showFlags = prefs.getBoolean("show_flags", true),
             widgetTransparency = prefs.getFloat("widget_transparency", 0.25f),
             hideRemoteStations = prefs.getBoolean("hide_remote_stations", false),
@@ -823,6 +824,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setLandscapePlayerOnRight(enabled: Boolean) {
         _uiState.update { it.copy(landscapePlayerOnRight = enabled) }
         DeviceDisplayPrefs.saveLandscapePlayerOnRight(prefs, enabled)
+    }
+
+    fun setShowClock(enabled: Boolean) {
+        _uiState.update { it.copy(showClock = enabled) }
+        DeviceDisplayPrefs.saveShowClock(prefs, enabled)
     }
 
     fun toggleFlags(show: Boolean) {

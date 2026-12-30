@@ -44,6 +44,7 @@ data class MainUiState(
     val colsPortrait: Int = 2,
     val colsLandscape: Int = 2,
     val landscapePlayerOnRight: Boolean = false,
+    val showClock: Boolean = false,
     val widgetTransparency: Float = 0.25f,
     val hideRemoteStations: Boolean = false,
     val continuousRecording: Boolean = false,

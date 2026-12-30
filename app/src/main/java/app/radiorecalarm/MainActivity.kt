@@ -225,6 +225,16 @@ fun RaadioEkraan(
     val navAddTitle = stringResource(R.string.nav_add_channel)
     val navSettingsTitle = stringResource(R.string.nav_settings)
 
+    val isTvDevice = remember(context) { isTv(context) }
+    val clockState = rememberClockDisplayState(enabled = state.showClock)
+    val clockSizeTier = resolveMainClockSizeTier(
+        isTvDevice = isTvDevice,
+        isLandscape = isLandscape,
+        screenWidthDp = config.screenWidthDp,
+        screenHeightDp = config.screenHeightDp
+    )
+    val clockBottomSpacing = mainClockBottomSpacing(clockSizeTier)
+
     val isLocalStream = PlaybackStatusSync.isLocalStreamUri(state.activeStreamUrl)
     val showFullscreenRadioPlayer = state.showSongInfoSheet && hasSelectedOrActiveStation && !isLocalStream
 
@@ -267,6 +277,15 @@ fun RaadioEkraan(
             },
             playerPane = {
                 Column(modifier = Modifier.fillMaxSize().padding(start = 12.dp, top = 12.dp, bottom = 16.dp, end = 12.dp)) {
+                    if (state.showClock) {
+                        MainClockCard(
+                            clockState = clockState,
+                            sizeTier = clockSizeTier,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = clockBottomSpacing)
+                        )
+                    }
                     Box(modifier = Modifier.fillMaxWidth()) {
                         PlayerControls(
                             selectedStation = selectedStation,
@@ -356,7 +375,7 @@ fun RaadioEkraan(
                                     enabled = hasSelectedOrActiveStation,
                                     onClick = mainViewModel::openSongInfo,
                                     shape = RoundedCornerShape(8.dp),
-                                    modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                                    modifier = Modifier.fillMaxWidth().padding(top = if (state.showClock) 8.dp else 12.dp),
                                     backgroundBrush = Brush.verticalGradient(colors = listOf(MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.colorScheme.background))
                                 )
                             }
@@ -430,6 +449,15 @@ fun RaadioEkraan(
         ) { innerPadding ->
             Box(modifier = Modifier.fillMaxSize().padding(bottom = innerPadding.calculateBottomPadding())) {
                 Column(modifier = Modifier.fillMaxSize()) {
+                    if (state.showClock) {
+                        MainClockCard(
+                            clockState = clockState,
+                            sizeTier = clockSizeTier,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 16.dp, end = 16.dp, top = 12.dp)
+                        )
+                    }
                     PlayerControls(
                         selectedStation = selectedStation,
                         activeStationName = state.activeStationName,
@@ -461,7 +489,7 @@ fun RaadioEkraan(
                             if (selectedStation != null) { mainViewModel.onToggleFavorite(selectedStation) }
                         },
                         onRecordClick = mainViewModel::onRecordClicked,
-                        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 0.dp)
+                        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = if (state.showClock) clockBottomSpacing else 12.dp, bottom = 0.dp)
                     )
                     ContentScreens(
                         state = state,
@@ -790,6 +818,7 @@ fun ContentScreens(
                 colsPortrait = state.colsPortrait,
                 colsLandscape = state.colsLandscape,
                 landscapePlayerOnRight = state.landscapePlayerOnRight,
+                showClock = state.showClock,
                 showFlags = state.showFlags,
                 hideRemoteStations = state.hideRemoteStations,
                 widgetTransparency = state.widgetTransparency,
@@ -806,6 +835,7 @@ fun ContentScreens(
                 onColsPortraitChange = viewModel::setColsPortrait,
                 onColsLandscapeChange = viewModel::setColsLandscape,
                 onToggleLandscapePlayerOnRight = viewModel::setLandscapePlayerOnRight,
+                onToggleShowClock = viewModel::setShowClock,
                 onRefresh = viewModel::refreshStations,
                 onResetOrder = viewModel::openResetOrderDialog,
                 onWidgetTransparencyChange = viewModel::setWidgetTransparency,

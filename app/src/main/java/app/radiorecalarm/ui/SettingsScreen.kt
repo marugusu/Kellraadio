@@ -78,6 +78,7 @@ fun SettingsScreen(
     colsPortrait: Int,
     colsLandscape: Int,
     landscapePlayerOnRight: Boolean = false,
+    showClock: Boolean = false,
     showFlags: Boolean,
     hideRemoteStations: Boolean,
     widgetTransparency: Float,
@@ -94,6 +95,7 @@ fun SettingsScreen(
     onColsPortraitChange: (Int) -> Unit,
     onColsLandscapeChange: (Int) -> Unit,
     onToggleLandscapePlayerOnRight: (Boolean) -> Unit = {},
+    onToggleShowClock: (Boolean) -> Unit = {},
     onRefresh: () -> Unit,
     onResetOrder: () -> Unit,
     onWidgetTransparencyChange: (Float) -> Unit,
@@ -311,6 +313,26 @@ fun SettingsScreen(
                         Switch(
                             checked = landscapePlayerOnRight,
                             onCheckedChange = { onToggleLandscapePlayerOnRight(it) },
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = MaterialTheme.colorScheme.primary,
+                                checkedTrackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.3f)
+                            )
+                        )
+                    }
+                )
+
+                SettingsDivider()
+
+                // Kuva kella (TV vaikimisi sees, telefon/tahvel väljas)
+                SettingsRow(
+                    headline = stringResource(R.string.settings_show_clock),
+                    supporting = stringResource(R.string.settings_show_clock_desc),
+                    icon = Icons.Default.Schedule,
+                    onClick = { onToggleShowClock(!showClock) },
+                    trailingContent = {
+                        Switch(
+                            checked = showClock,
+                            onCheckedChange = { onToggleShowClock(it) },
                             colors = SwitchDefaults.colors(
                                 checkedThumbColor = MaterialTheme.colorScheme.primary,
                                 checkedTrackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.3f)

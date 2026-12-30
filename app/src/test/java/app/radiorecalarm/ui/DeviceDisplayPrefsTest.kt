@@ -34,6 +34,33 @@ class DeviceDisplayPrefsTest {
     }
 
     @Test
+    fun `unset show clock preference defaults to true on TV and false on phone or tablet`() {
+        val prefs = InMemorySharedPreferences()
+
+        assertTrue(DeviceDisplayPrefs.loadShowClock(prefs, isTvDevice = true))
+        assertFalse(DeviceDisplayPrefs.loadShowClock(prefs, isTvDevice = false))
+    }
+
+    @Test
+    fun `explicit show clock preference overrides device default persists and stays independent`() {
+        val tvPrefs = InMemorySharedPreferences()
+        DeviceDisplayPrefs.saveShowClock(tvPrefs, false)
+        DeviceDisplayPrefs.saveLandscapePlayerOnRight(tvPrefs, true)
+
+        val reloadedTvPrefs = InMemorySharedPreferences(tvPrefs.snapshot())
+        assertFalse(DeviceDisplayPrefs.loadShowClock(reloadedTvPrefs, isTvDevice = true))
+        assertTrue(DeviceDisplayPrefs.loadLandscapePlayerOnRight(reloadedTvPrefs, isTvDevice = true))
+
+        val phonePrefs = InMemorySharedPreferences()
+        DeviceDisplayPrefs.saveShowClock(phonePrefs, true)
+        DeviceDisplayPrefs.saveLandscapePlayerOnRight(phonePrefs, false)
+
+        val reloadedPhonePrefs = InMemorySharedPreferences(phonePrefs.snapshot())
+        assertTrue(DeviceDisplayPrefs.loadShowClock(reloadedPhonePrefs, isTvDevice = false))
+        assertFalse(DeviceDisplayPrefs.loadLandscapePlayerOnRight(reloadedPhonePrefs, isTvDevice = false))
+    }
+
+    @Test
     fun `resolveLandscapePaneOrder places content before player when enabled and preserves legacy order when disabled`() {
         assertEquals(
             listOf(LandscapeMainPane.CONTENT, LandscapeMainPane.PLAYER),

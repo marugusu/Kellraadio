@@ -16,6 +16,7 @@ enum class LandscapeMainPane {
 
 object DeviceDisplayPrefs {
     const val PREF_LANDSCAPE_PLAYER_ON_RIGHT = AppConfig.UI.Layout.PREF_LANDSCAPE_PLAYER_ON_RIGHT
+    const val PREF_SHOW_CLOCK = AppConfig.UI.Layout.PREF_SHOW_CLOCK
 
     fun resolveLandscapePlayerOnRight(
         isTvDevice: Boolean,
@@ -34,6 +35,25 @@ object DeviceDisplayPrefs {
 
     fun saveLandscapePlayerOnRight(prefs: SharedPreferences, enabled: Boolean) {
         prefs.edit().putBoolean(PREF_LANDSCAPE_PLAYER_ON_RIGHT, enabled).apply()
+    }
+
+    fun resolveShowClock(
+        isTvDevice: Boolean,
+        readBooleanOrNull: (String) -> Boolean?
+    ): Boolean = readBooleanOrNull(PREF_SHOW_CLOCK) ?: isTvDevice
+
+    fun loadShowClock(
+        prefs: SharedPreferences,
+        isTvDevice: Boolean
+    ): Boolean = resolveShowClock(
+        isTvDevice = isTvDevice,
+        readBooleanOrNull = { key ->
+            if (prefs.contains(key)) prefs.getBoolean(key, isTvDevice) else null
+        }
+    )
+
+    fun saveShowClock(prefs: SharedPreferences, enabled: Boolean) {
+        prefs.edit().putBoolean(PREF_SHOW_CLOCK, enabled).apply()
     }
 
     fun resolveLandscapeMainPaneOrder(playerOnRight: Boolean): List<LandscapeMainPane> {
