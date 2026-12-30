@@ -369,6 +369,20 @@ class RadioService : Service() {
         } else {
             -1
         }
+        if (curatedScope is CuratedStationScope.SingleCountry) {
+            val effectiveCategory = StationNavigationPolicy.resolveEffectiveCategoryForSingleCountry(
+                allStations = allStations,
+                scope = curatedScope,
+                selectedCategory = currentCategory,
+                currentStationId = activeStationId,
+                currentStationName = currentStationName,
+                currentStreamUrl = currentStreamUrl
+            )
+            if (effectiveCategory != currentCategory) {
+                currentCategory = effectiveCategory
+                prefs.edit().putString("last_category", effectiveCategory).apply()
+            }
+        }
         val nextStation = StationNavigationPolicy.resolveAdjacentStation(
             allStations = allStations,
             curatedScope = curatedScope,

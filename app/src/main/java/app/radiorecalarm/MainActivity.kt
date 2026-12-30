@@ -744,6 +744,7 @@ fun ContentScreens(
                 onCategorySelect = viewModel::onCategorySelected,
                 onSubCategoryToggle = viewModel::toggleSubCategory,
                 onStationSelect = viewModel::onStationClicked,
+                onSectionedStationSelect = viewModel::onSectionedStationClicked,
                 onStationLongClick = viewModel::openStationActionSheet,
                 onAddStationClick = { viewModel.onTabSelected(3) },
                 onShowAllCountriesClick = { viewModel.setCuratedStationsScope(CuratedStationScope.AllCountries) },

@@ -418,6 +418,28 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         prefs.edit().putStringSet("last_sub_categories", subCategories).apply()
     }
 
+    fun onSectionedStationClicked(
+        station: RadioStation,
+        sectionId: app.radiorecalarm.StationSectionId
+    ) {
+        val targetCategory = if (sectionId == app.radiorecalarm.StationSectionId.Favorites) {
+            StationListFilter.CATEGORY_FAVORITES
+        } else {
+            StationListFilter.CATEGORY_ALL
+        }
+        _uiState.update {
+            it.copy(
+                selectedCategory = targetCategory,
+                selectedSubCategories = emptySet()
+            )
+        }
+        prefs.edit()
+            .putString("last_category", targetCategory)
+            .putStringSet("last_sub_categories", emptySet())
+            .apply()
+        onStationClicked(station)
+    }
+
     fun onStationClicked(station: RadioStation) {
         val freshStation = _uiState.value.stations.find { it.id == station.id } ?: station
         updateSelectedStationLocal(freshStation.id)
@@ -454,9 +476,32 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun skipStation(offset: Int) {
         val current = _uiState.value
+        val scope = current.curatedStationsScope
+        if (scope is app.radiorecalarm.CuratedStationScope.SingleCountry) {
+            val effectiveCategory = app.radiorecalarm.StationNavigationPolicy.resolveEffectiveCategoryForSingleCountry(
+                allStations = current.stations,
+                scope = scope,
+                selectedCategory = current.selectedCategory,
+                currentStationId = current.selectedStationId,
+                currentStationName = current.activeStationName,
+                currentStreamUrl = current.activeStreamUrl
+            )
+            if (effectiveCategory != current.selectedCategory || current.selectedSubCategories.isNotEmpty()) {
+                _uiState.update {
+                    it.copy(
+                        selectedCategory = effectiveCategory,
+                        selectedSubCategories = emptySet()
+                    )
+                }
+                prefs.edit()
+                    .putString("last_category", effectiveCategory)
+                    .putStringSet("last_sub_categories", emptySet())
+                    .apply()
+            }
+        }
         val nextStation = app.radiorecalarm.StationNavigationPolicy.resolveAdjacentStation(
             allStations = current.stations,
-            curatedScope = current.curatedStationsScope,
+            curatedScope = scope,
             selectedCategory = current.selectedCategory,
             selectedSubCategories = current.selectedSubCategories,
             currentStationId = current.selectedStationId,
@@ -633,18 +678,28 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun enterReorderMode() {
-        _uiState.update {
-            it.copy(
-                selectedCategory = StationListFilter.CATEGORY_FAVORITES,
-                selectedSubCategories = emptySet(),
-                isReorderMode = true,
-                showActionSheetForStation = null
-            )
+        val isSingleCountry = _uiState.value.curatedStationsScope is app.radiorecalarm.CuratedStationScope.SingleCountry
+        if (isSingleCountry) {
+            _uiState.update {
+                it.copy(
+                    isReorderMode = true,
+                    showActionSheetForStation = null
+                )
+            }
+        } else {
+            _uiState.update {
+                it.copy(
+                    selectedCategory = StationListFilter.CATEGORY_FAVORITES,
+                    selectedSubCategories = emptySet(),
+                    isReorderMode = true,
+                    showActionSheetForStation = null
+                )
+            }
+            prefs.edit()
+                .putString("last_category", StationListFilter.CATEGORY_FAVORITES)
+                .putStringSet("last_sub_categories", emptySet())
+                .apply()
         }
-        prefs.edit()
-            .putString("last_category", StationListFilter.CATEGORY_FAVORITES)
-            .putStringSet("last_sub_categories", emptySet())
-            .apply()
     }
 
     fun exitReorderMode() {

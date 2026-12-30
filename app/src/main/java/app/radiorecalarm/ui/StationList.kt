@@ -6,6 +6,7 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -77,6 +78,7 @@ fun StationList(
     onCategorySelect: (String) -> Unit,
     onSubCategoryToggle: (String) -> Unit,
     onStationSelect: (RadioStation) -> Unit,
+    onSectionedStationSelect: (RadioStation, app.radiorecalarm.StationSectionId) -> Unit = { station, _ -> onStationSelect(station) },
     onStationLongClick: (RadioStation) -> Unit,
     onAddStationClick: () -> Unit,
     onShowAllCountriesClick: () -> Unit,
@@ -145,13 +147,18 @@ fun StationList(
             sectionLayout = sectionLayout,
             countryCode = curatedScope.countryCode,
             selectedStationId = selectedStationId,
+            preferFavoritesSection = selectedCategory == StationListFilter.CATEGORY_FAVORITES,
             playbackState = playbackState,
             columnCount = currentCols,
             showFlags = showFlags,
             listPadding = listPadding,
-            onStationSelect = onStationSelect,
+            isReorderMode = isReorderMode,
+            onStationSelect = onSectionedStationSelect,
             onStationLongClick = onStationLongClick,
             onColumnCountChange = onColumnCountChange,
+            onEnterReorderMode = onEnterReorderMode,
+            onExitReorderMode = onExitReorderMode,
+            onSaveFavoritesOrder = onSaveFavoritesOrder,
             modifier = modifier
         )
         return
@@ -209,57 +216,7 @@ fun StationList(
         // RIDA 1: Ühtne tuuneri-riba (või järjestusrežiimi banner)
         val activeReorderMode = isReorderMode && selectedCategory == StationListFilter.CATEGORY_FAVORITES
         if (activeReorderMode) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(34.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
-                    .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f), RoundedCornerShape(8.dp))
-                    .padding(start = 10.dp, end = 4.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(
-                    imageVector = Icons.Default.DragIndicator,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(16.dp)
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = stringResource(R.string.reorder_mode_hint),
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Surface(
-                    modifier = Modifier
-                        .height(26.dp)
-                        .clip(RoundedCornerShape(6.dp))
-                        .clickable {
-                            view.performHapticTap()
-                            onExitReorderMode()
-                        },
-                    shape = RoundedCornerShape(6.dp),
-                    color = MaterialTheme.colorScheme.primary
-                ) {
-                    Box(
-                        modifier = Modifier.padding(horizontal = 12.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = stringResource(R.string.action_done),
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.Black
-                        )
-                    }
-                }
-            }
+            ReorderModeBanner(onDone = onExitReorderMode)
         } else {
             Row(
                 modifier = Modifier
@@ -300,33 +257,7 @@ fun StationList(
                 Spacer(modifier = Modifier.width(6.dp))
 
                 if (selectedCategory == StationListFilter.CATEGORY_FAVORITES && stations.count { it.isFavorite } > 1) {
-                    val reorderInteraction = remember { MutableInteractionSource() }
-                    val reorderFocused by reorderInteraction.collectIsFocusedAsState()
-                    Surface(
-                        modifier = Modifier
-                            .size(32.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .focusable(interactionSource = reorderInteraction)
-                            .clickable {
-                                view.performHapticTap()
-                                onEnterReorderMode()
-                            },
-                        shape = RoundedCornerShape(8.dp),
-                        color = if (reorderFocused) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
-                        border = BorderStroke(
-                            1.dp,
-                            if (reorderFocused) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
-                        )
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Default.SwapVert,
-                                contentDescription = stringResource(R.string.action_reorder),
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
-                    }
+                    ReorderModeButton(onClick = onEnterReorderMode)
                     Spacer(modifier = Modifier.width(6.dp))
                 }
 
@@ -529,6 +460,110 @@ fun StationList(
 }
 
 @Composable
+internal fun ReorderModeBanner(
+    onDone: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val view = LocalView.current
+    val doneInteraction = remember { MutableInteractionSource() }
+    val doneFocused by doneInteraction.collectIsFocusedAsState()
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(34.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
+            .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f), RoundedCornerShape(8.dp))
+            .padding(start = 10.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = Icons.Default.DragIndicator,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(16.dp)
+        )
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(
+            text = stringResource(R.string.reorder_mode_hint),
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+        Spacer(modifier = Modifier.width(8.dp))
+        Surface(
+            modifier = Modifier
+                .height(26.dp)
+                .clip(RoundedCornerShape(6.dp))
+                .clickable(
+                    interactionSource = doneInteraction,
+                    indication = LocalIndication.current,
+                    onClick = {
+                        view.performHapticTap()
+                        onDone()
+                    }
+                ),
+            shape = RoundedCornerShape(6.dp),
+            color = MaterialTheme.colorScheme.primary,
+            border = if (doneFocused) BorderStroke(1.5.dp, MaterialTheme.colorScheme.onSurface) else null
+        ) {
+            Box(
+                modifier = Modifier.padding(horizontal = 12.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = stringResource(R.string.action_done),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.Black
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun ReorderModeButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val view = LocalView.current
+    val reorderInteraction = remember { MutableInteractionSource() }
+    val reorderFocused by reorderInteraction.collectIsFocusedAsState()
+    Surface(
+        modifier = modifier
+            .size(32.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .clickable(
+                interactionSource = reorderInteraction,
+                indication = LocalIndication.current,
+                onClick = {
+                    view.performHapticTap()
+                    onClick()
+                }
+            ),
+        shape = RoundedCornerShape(8.dp),
+        color = if (reorderFocused) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+        border = BorderStroke(
+            if (reorderFocused) 1.5.dp else 1.dp,
+            if (reorderFocused) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
+        )
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = Icons.Default.SwapVert,
+                contentDescription = stringResource(R.string.action_reorder),
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(16.dp)
+            )
+        }
+    }
+}
+
+@Composable
 internal fun ColumnCountSelector(
     currentCols: Int,
     onColumnCountChange: (Int) -> Unit,
@@ -544,15 +579,18 @@ internal fun ColumnCountSelector(
             modifier = Modifier
                 .height(32.dp)
                 .clip(RoundedCornerShape(8.dp))
-                .focusable(interactionSource = switcherInteraction)
-                .clickable {
-                    view.performHapticTap()
-                    showColumnMenu = true
-                },
+                .clickable(
+                    interactionSource = switcherInteraction,
+                    indication = LocalIndication.current,
+                    onClick = {
+                        view.performHapticTap()
+                        showColumnMenu = true
+                    }
+                ),
             shape = RoundedCornerShape(8.dp),
             color = if (switcherFocused) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
             border = BorderStroke(
-                1.dp,
+                if (switcherFocused) 1.5.dp else 1.dp,
                 if (switcherFocused) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
             )
         ) {

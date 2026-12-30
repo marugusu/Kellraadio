@@ -30,6 +30,34 @@ internal object StationNavigationPolicy {
         return -1
     }
 
+    fun resolveEffectiveCategoryForSingleCountry(
+        allStations: List<RadioStation>,
+        scope: CuratedStationScope.SingleCountry,
+        selectedCategory: String,
+        currentStationId: Int = -1,
+        currentStationName: String = "",
+        currentStreamUrl: String = ""
+    ): String {
+        if (selectedCategory != StationListFilter.CATEGORY_FAVORITES) {
+            return StationListFilter.CATEGORY_ALL
+        }
+        val layout = SingleCountryStationSections.build(allStations, scope)
+        val favoritesList = layout.favoritesNavigationList()
+        val hasCurrentIdentity = currentStationId != -1 ||
+            currentStationName.isNotBlank() ||
+            (currentStreamUrl.isNotBlank() && !PlaybackStatusSync.isLocalStreamUri(currentStreamUrl))
+
+        return if (favoritesList.isNotEmpty() && (
+                !hasCurrentIdentity ||
+                    findStationIndex(favoritesList, currentStationId, currentStationName, currentStreamUrl) != -1
+                )
+        ) {
+            StationListFilter.CATEGORY_FAVORITES
+        } else {
+            StationListFilter.CATEGORY_ALL
+        }
+    }
+
     fun resolveNavigationList(
         allStations: List<RadioStation>,
         curatedScope: CuratedStationScope,
@@ -41,6 +69,23 @@ internal object StationNavigationPolicy {
     ): List<RadioStation> {
         val visibleStations = StationListFilter.visibleStations(allStations, curatedScope)
         if (visibleStations.isEmpty()) return emptyList()
+
+        if (curatedScope is CuratedStationScope.SingleCountry) {
+            val layout = SingleCountryStationSections.build(allStations, curatedScope)
+            val effectiveCategory = resolveEffectiveCategoryForSingleCountry(
+                allStations = allStations,
+                scope = curatedScope,
+                selectedCategory = selectedCategory,
+                currentStationId = currentStationId,
+                currentStationName = currentStationName,
+                currentStreamUrl = currentStreamUrl
+            )
+            return if (effectiveCategory == StationListFilter.CATEGORY_FAVORITES) {
+                layout.favoritesNavigationList()
+            } else {
+                layout.allSectionsNavigationList()
+            }
+        }
 
         val filteredList = StationListFilter.filterAndSortStations(
             stations = visibleStations,

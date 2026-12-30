@@ -258,4 +258,221 @@ class StationNavigationPolicyTest {
             )
         )
     }
+
+    @Test
+    fun `single country Favorites mode cycles only visible favorites in favoriteOrder`() {
+        val sky = RadioStation(
+            id = 5,
+            name = "Rock FM",
+            url = "https://stream/rock",
+            countryCode = "EE",
+            category = "Sky",
+            isFavorite = true,
+            favoriteOrder = 0
+        )
+        val yle = RadioStation(
+            id = 6,
+            name = "Yle 1",
+            url = "https://stream/yle1",
+            countryCode = "FI",
+            category = "YLE",
+            isFavorite = true,
+            favoriteOrder = 0
+        )
+        val stations = allStations + listOf(sky, yle)
+        val scope = CuratedStationScope.SingleCountry("EE")
+        // Visible Favorites order: sky (0), r2 (1), viker (2), userStation (3)
+        assertEquals(
+            r2,
+            StationNavigationPolicy.resolveAdjacentStation(
+                allStations = stations,
+                curatedScope = scope,
+                selectedCategory = StationListFilter.CATEGORY_FAVORITES,
+                currentStationId = sky.id,
+                offset = 1
+            )
+        )
+        assertEquals(
+            userStation,
+            StationNavigationPolicy.resolveAdjacentStation(
+                allStations = stations,
+                curatedScope = scope,
+                selectedCategory = StationListFilter.CATEGORY_FAVORITES,
+                currentStationId = sky.id,
+                offset = -1
+            )
+        )
+        assertEquals(
+            sky,
+            StationNavigationPolicy.resolveAdjacentStation(
+                allStations = stations,
+                curatedScope = scope,
+                selectedCategory = StationListFilter.CATEGORY_FAVORITES,
+                currentStationId = userStation.id,
+                offset = 1
+            )
+        )
+    }
+
+    @Test
+    fun `single country sections mode traverses deduplicated visual order and ignores stale subcategories`() {
+        val sky = RadioStation(
+            id = 5,
+            name = "Rock FM",
+            url = "https://stream/rock",
+            countryCode = "EE",
+            category = "Sky",
+            isFavorite = true,
+            favoriteOrder = 0
+        )
+        val tv3 = RadioStation(
+            id = 6,
+            name = "Star FM",
+            url = "https://stream/star",
+            countryCode = "EE",
+            category = "TV3"
+        )
+        val yle = RadioStation(
+            id = 7,
+            name = "Yle 1",
+            url = "https://stream/yle1",
+            countryCode = "FI",
+            category = "YLE"
+        )
+        val stations = listOf(yle, tv3, sky, userStation, elmar, r2, viker)
+        val scope = CuratedStationScope.SingleCountry("EE")
+
+        // Visual order (deduplicated, without Favorites): ERR [r2, viker] (preserving input order within ERR) -> Duo [elmar] -> Sky [sky] -> TV3 [tv3] -> MyStations [userStation]
+        val expectedOrder = listOf(r2, viker, elmar, sky, tv3, userStation)
+        val navList = StationNavigationPolicy.resolveNavigationList(
+            allStations = stations,
+            curatedScope = scope,
+            selectedCategory = StationListFilter.CATEGORY_ALL,
+            selectedSubCategories = setOf("ERR"),
+            currentStationId = elmar.id
+        )
+        assertEquals(expectedOrder, navList)
+
+        // Wrap around from userStation -> r2 and backwards r2 -> userStation
+        assertEquals(
+            r2,
+            StationNavigationPolicy.resolveAdjacentStation(
+                allStations = stations,
+                curatedScope = scope,
+                selectedCategory = "EE",
+                selectedSubCategories = setOf("ERR"),
+                currentStationId = userStation.id,
+                offset = 1
+            )
+        )
+        assertEquals(
+            userStation,
+            StationNavigationPolicy.resolveAdjacentStation(
+                allStations = stations,
+                curatedScope = scope,
+                selectedCategory = StationListFilter.CATEGORY_ALL,
+                selectedSubCategories = setOf("Duo"),
+                currentStationId = r2.id,
+                offset = -1
+            )
+        )
+    }
+
+    @Test
+    fun `single country single favorite cannot skip in Favorites mode but skips in sections mode`() {
+        val singleFavStations = listOf(
+            viker.copy(isFavorite = true, favoriteOrder = 1),
+            r2.copy(isFavorite = false),
+            elmar.copy(isFavorite = false)
+        )
+        val scope = CuratedStationScope.SingleCountry("EE")
+
+        assertNull(
+            StationNavigationPolicy.resolveAdjacentStation(
+                allStations = singleFavStations,
+                curatedScope = scope,
+                selectedCategory = StationListFilter.CATEGORY_FAVORITES,
+                currentStationId = viker.id,
+                offset = 1
+            )
+        )
+        assertFalse(
+            StationNavigationPolicy.canSkipStation(
+                allStations = singleFavStations,
+                curatedScope = scope,
+                selectedCategory = StationListFilter.CATEGORY_FAVORITES,
+                currentStationId = viker.id
+            )
+        )
+
+        assertTrue(
+            StationNavigationPolicy.canSkipStation(
+                allStations = singleFavStations,
+                curatedScope = scope,
+                selectedCategory = StationListFilter.CATEGORY_ALL,
+                currentStationId = viker.id
+            )
+        )
+        assertEquals(
+            r2.copy(isFavorite = false),
+            StationNavigationPolicy.resolveAdjacentStation(
+                allStations = singleFavStations,
+                curatedScope = scope,
+                selectedCategory = StationListFilter.CATEGORY_ALL,
+                currentStationId = viker.id,
+                offset = 1
+            )
+        )
+    }
+
+    @Test
+    fun `resolveEffectiveCategoryForSingleCountry falls back to All when station is not in visible favorites`() {
+        val yle = RadioStation(
+            id = 5,
+            name = "Yle 1",
+            url = "https://stream/yle1",
+            countryCode = "FI",
+            category = "YLE",
+            isFavorite = true
+        )
+        val stations = allStations + yle
+        val scope = CuratedStationScope.SingleCountry("EE")
+
+        assertEquals(
+            StationListFilter.CATEGORY_FAVORITES,
+            StationNavigationPolicy.resolveEffectiveCategoryForSingleCountry(
+                allStations = stations,
+                scope = scope,
+                selectedCategory = StationListFilter.CATEGORY_FAVORITES,
+                currentStationId = r2.id
+            )
+        )
+        assertEquals(
+            StationListFilter.CATEGORY_ALL,
+            StationNavigationPolicy.resolveEffectiveCategoryForSingleCountry(
+                allStations = stations,
+                scope = scope,
+                selectedCategory = StationListFilter.CATEGORY_FAVORITES,
+                currentStationId = elmar.id
+            )
+        )
+        assertEquals(
+            StationListFilter.CATEGORY_ALL,
+            StationNavigationPolicy.resolveEffectiveCategoryForSingleCountry(
+                allStations = stations,
+                scope = scope,
+                selectedCategory = StationListFilter.CATEGORY_FAVORITES,
+                currentStationId = yle.id
+            )
+        )
+        assertEquals(
+            StationListFilter.CATEGORY_ALL,
+            StationNavigationPolicy.resolveEffectiveCategoryForSingleCountry(
+                allStations = stations,
+                scope = scope,
+                selectedCategory = "EE",
+                currentStationId = r2.id
+            )
+        )
+    }
 }

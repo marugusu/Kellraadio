@@ -219,4 +219,73 @@ class SingleCountryStationSectionsTest {
         assertEquals(StationSectionId.MyStations, layout.resolveActiveSectionId(8))
         assertEquals(StationSectionId.MyStations, layout.resolveActiveSectionId(99))
     }
+
+    @Test
+    fun navigationLists_separateFavoritesAndDeduplicateAllSectionsInVisualOrder() {
+        val stations = listOf(
+            RadioStation(id = 1, name = "Vikerraadio", url = "https://ee/1", countryCode = "EE", category = "ERR", isFavorite = true, favoriteOrder = 2),
+            RadioStation(id = 2, name = "Raadio 2", url = "https://ee/2", countryCode = "EE", category = "ERR"),
+            RadioStation(id = 3, name = "Elmar", url = "https://ee/3", countryCode = "EE", category = "Duo"),
+            RadioStation(id = 4, name = "Rock FM", url = "https://ee/4", countryCode = "EE", category = "Sky", isFavorite = true, favoriteOrder = 1),
+            RadioStation(id = 5, name = "My Fav", url = "https://de/5", countryCode = "DE", isUserStation = true, isFavorite = true, favoriteOrder = 3),
+            RadioStation(id = 6, name = "My Local", url = "https://ee/6", countryCode = "EE", isUserStation = true)
+        )
+
+        val layout = SingleCountryStationSections.build(
+            stations = stations,
+            scope = CuratedStationScope.SingleCountry("EE")
+        )
+
+        assertEquals(listOf(4, 1, 5), layout.favoritesNavigationList().map { it.id })
+        assertEquals(listOf(1, 2, 3, 4, 5, 6), layout.allSectionsNavigationList().map { it.id })
+    }
+
+    @Test
+    fun findStationItemIndexAndAutoScrollTarget_respectPreferredSectionAndHeaders() {
+        val stations = listOf(
+            RadioStation(id = 1, name = "Vikerraadio", url = "https://ee/1", countryCode = "EE", category = "ERR", isFavorite = true, favoriteOrder = 1),
+            RadioStation(id = 2, name = "Raadio 2", url = "https://ee/2", countryCode = "EE", category = "ERR"),
+            RadioStation(id = 3, name = "Rock FM", url = "https://ee/3", countryCode = "EE", category = "Sky", isFavorite = true, favoriteOrder = 2),
+            RadioStation(id = 4, name = "My Local", url = "https://ee/4", countryCode = "EE", isUserStation = true)
+        )
+
+        val layout = SingleCountryStationSections.build(
+            stations = stations,
+            scope = CuratedStationScope.SingleCountry("EE")
+        )
+        // Indices:
+        // 0: Header(Favorites)
+        // 1: Station(1) in Favorites
+        // 2: Station(3) in Favorites
+        // 3: Header(ERR)
+        // 4: Station(1) in ERR
+        // 5: Station(2) in ERR
+        // 6: Header(Sky)
+        // 7: Station(3) in Sky
+        // 8: Header(MyStations)
+        // 9: Station(4) in MyStations
+        assertEquals(1, layout.findStationItemIndex(1, preferFavoritesSection = true))
+        assertEquals(0, layout.resolveAutoScrollTargetIndex(1, preferFavoritesSection = true))
+
+        assertEquals(4, layout.findStationItemIndex(1, preferFavoritesSection = false))
+        assertEquals(3, layout.resolveAutoScrollTargetIndex(1, preferFavoritesSection = false))
+
+        assertEquals(2, layout.findStationItemIndex(3, preferFavoritesSection = true))
+        assertEquals(2, layout.resolveAutoScrollTargetIndex(3, preferFavoritesSection = true))
+
+        assertEquals(7, layout.findStationItemIndex(3, preferFavoritesSection = false))
+        assertEquals(6, layout.resolveAutoScrollTargetIndex(3, preferFavoritesSection = false))
+
+        // Non-favorite station falls back to primary section even when preferFavoritesSection is true
+        assertEquals(5, layout.findStationItemIndex(2, preferFavoritesSection = true))
+        assertEquals(5, layout.resolveAutoScrollTargetIndex(2, preferFavoritesSection = true))
+        assertEquals(9, layout.findStationItemIndex(4, preferFavoritesSection = true))
+        assertEquals(8, layout.resolveAutoScrollTargetIndex(4, preferFavoritesSection = true))
+
+        // Unknown / unselected station
+        assertEquals(-1, layout.findStationItemIndex(-1, preferFavoritesSection = true))
+        assertEquals(-1, layout.resolveAutoScrollTargetIndex(-1, preferFavoritesSection = true))
+        assertEquals(-1, layout.findStationItemIndex(999, preferFavoritesSection = false))
+        assertEquals(-1, layout.resolveAutoScrollTargetIndex(999, preferFavoritesSection = false))
+    }
 }

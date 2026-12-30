@@ -161,6 +161,55 @@ class FullscreenPlayerContractTest {
     }
 
     @Test
+    fun `buildRadioFullscreenPlaybackState respects single country Favorites vs Sections skip eligibility`() {
+        val favStation = RadioStation(
+            id = 1,
+            name = "Vikerraadio",
+            url = "https://stream/viker",
+            countryCode = "EE",
+            category = "ERR",
+            isFavorite = true,
+            favoriteOrder = 1
+        )
+        val nonFavStation = RadioStation(
+            id = 2,
+            name = "Raadio 2",
+            url = "https://stream/r2",
+            countryCode = "EE",
+            category = "ERR",
+            isFavorite = false
+        )
+        val baseState = MainUiState(
+            isPlaying = true,
+            selectedStationId = favStation.id,
+            activeStationName = favStation.name,
+            activeStreamUrl = favStation.url,
+            stations = listOf(favStation, nonFavStation),
+            curatedStationsScope = CuratedStationScope.SingleCountry("EE")
+        )
+
+        val favoritesMode = buildRadioFullscreenPlaybackState(
+            state = baseState.copy(selectedCategory = "Favorites"),
+            selectedStation = favStation,
+            effectivePlayerStatus = "Mängib",
+            alarmInfo = null,
+            alarmDays = emptySet()
+        )
+        assertFalse(favoritesMode.canSkipPrevious)
+        assertFalse(favoritesMode.canSkipNext)
+
+        val sectionsMode = buildRadioFullscreenPlaybackState(
+            state = baseState.copy(selectedCategory = "All"),
+            selectedStation = favStation,
+            effectivePlayerStatus = "Mängib",
+            alarmInfo = null,
+            alarmDays = emptySet()
+        )
+        assertTrue(sectionsMode.canSkipPrevious)
+        assertTrue(sectionsMode.canSkipNext)
+    }
+
+    @Test
     fun `formatMmSsTimer formats zero and multi-minute durations`() {
         assertEquals("00:00", formatMmSsTimer(-500L))
         assertEquals("00:00", formatMmSsTimer(0L))

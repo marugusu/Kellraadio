@@ -64,6 +64,46 @@ data class SectionedStationLayout(
         if (items.isEmpty()) return null
         return items[firstVisibleItemIndex.coerceIn(0, items.lastIndex)].sectionId
     }
+
+    fun favoritesNavigationList(): List<RadioStation> =
+        sections.firstOrNull { it.id == StationSectionId.Favorites }?.stations.orEmpty()
+
+    fun allSectionsNavigationList(): List<RadioStation> =
+        sections
+            .filter { it.id != StationSectionId.Favorites }
+            .flatMap { it.stations }
+            .distinctBy { it.id }
+            .ifEmpty { sections.flatMap { it.stations }.distinctBy { it.id } }
+
+    fun findStationItemIndex(stationId: Int, preferFavoritesSection: Boolean): Int {
+        if (stationId == -1 || items.isEmpty()) return -1
+        var favoriteIndex = -1
+        var primaryIndex = -1
+        items.forEachIndexed { index, item ->
+            if (item is SectionedGridItem.Station && item.station.id == stationId) {
+                if (item.sectionId == StationSectionId.Favorites) {
+                    if (favoriteIndex == -1) favoriteIndex = index
+                } else {
+                    if (primaryIndex == -1) primaryIndex = index
+                }
+            }
+        }
+        return if (preferFavoritesSection) {
+            if (favoriteIndex != -1) favoriteIndex else primaryIndex
+        } else {
+            if (primaryIndex != -1) primaryIndex else favoriteIndex
+        }
+    }
+
+    fun resolveAutoScrollTargetIndex(stationId: Int, preferFavoritesSection: Boolean): Int {
+        val stationIndex = findStationItemIndex(stationId, preferFavoritesSection)
+        if (stationIndex < 0) return -1
+        return if (stationIndex > 0 && items[stationIndex - 1] is SectionedGridItem.Header) {
+            stationIndex - 1
+        } else {
+            stationIndex
+        }
+    }
 }
 
 /**
